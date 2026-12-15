@@ -592,6 +592,55 @@ module LavinMQ
                       value: MFile.mmap_count,
                       type:  "gauge",
                       help:  "Number of MFile memory-mapped files"})
+        persister_metrics(writer)
+      end
+
+      private def persister_metrics(writer)
+        p = @server.persister
+        writer.write({name:  "persister_sync_rounds_total",
+                      value: p.sync_rounds_total,
+                      type:  "counter",
+                      help:  "Total number of Persister durability sync rounds"})
+        writer.write({name:  "persister_syncfs_rounds_total",
+                      value: p.syncfs_rounds_total,
+                      type:  "counter",
+                      help:  "Total number of Persister sync rounds that fell back to syncfs"})
+        writer.write({name:  "persister_sync_files_total",
+                      value: p.sync_files_total,
+                      type:  "counter",
+                      help:  "Total number of files/dirs synced in non-syncfs Persister rounds"})
+        writer.write({name:  "persister_sync_batch_items_total",
+                      value: p.sync_batch_items_total,
+                      type:  "counter",
+                      help:  "Total number of dirty items accumulated across all Persister rounds"})
+        writer.write({name:  "persister_sync_duration_us_total",
+                      value: p.sync_duration_us_total,
+                      type:  "counter",
+                      help:  "Total time spent in Persister disk sync calls in microseconds"})
+        writer.write({name:  "persister_sync_max_files_per_round",
+                      value: p.sync_max_files_per_round,
+                      type:  "gauge",
+                      help:  "Maximum number of dirty items seen in a single Persister round"})
+
+        writer.write_header("persister_sync_duration_us", "histogram",
+          "Persister sync round duration in microseconds")
+        dur_count = 0_u64
+        p.each_sync_duration_bucket do |le, cumulative|
+          writer.write_value("persister_sync_duration_us_bucket", cumulative, {le: le.nil? ? "+Inf" : le.to_s})
+          dur_count = cumulative
+        end
+        writer.write({name: "persister_sync_duration_us_sum", value: p.sync_duration_us_total})
+        writer.write({name: "persister_sync_duration_us_count", value: dur_count})
+
+        writer.write_header("persister_sync_files_per_round", "histogram",
+          "Dirty items accumulated per Persister sync round")
+        files_count = 0_u64
+        p.each_sync_files_bucket do |le, cumulative|
+          writer.write_value("persister_sync_files_per_round_bucket", cumulative, {le: le.nil? ? "+Inf" : le.to_s})
+          files_count = cumulative
+        end
+        writer.write({name: "persister_sync_files_per_round_sum", value: p.sync_batch_items_total})
+        writer.write({name: "persister_sync_files_per_round_count", value: files_count})
       end
 
       private def buffer_pool_metrics(writer)

@@ -107,6 +107,60 @@ module LavinMQ
     # every file marked before the acks it confirms
     @pending = Sync::Exclusive(Batch).new(Batch.new, :unchecked)
 
+    SYNC_DURATION_BUCKETS_US = StaticArray[500_u64, 1_000_u64, 2_000_u64, 5_000_u64, 10_000_u64, 25_000_u64, 50_000_u64, 100_000_u64, 250_000_u64]
+    SYNC_FILES_BUCKETS       = StaticArray[4_u64, 16_u64, 32_u64, 64_u64, 128_u64, 256_u64, 512_u64]
+
+    @sync_rounds_total = Atomic(UInt64).new(0_u64)
+    @syncfs_rounds_total = Atomic(UInt64).new(0_u64)
+    @sync_files_total = Atomic(UInt64).new(0_u64)
+    @sync_batch_items_total = Atomic(UInt64).new(0_u64)
+    @sync_duration_us_total = Atomic(UInt64).new(0_u64)
+    @sync_max_files_per_round = Atomic(UInt64).new(0_u64)
+    @sync_duration_buckets = StaticArray(Atomic(UInt64), 10).new { Atomic(UInt64).new(0_u64) }
+    @sync_files_buckets = StaticArray(Atomic(UInt64), 8).new { Atomic(UInt64).new(0_u64) }
+
+    def sync_rounds_total : UInt64
+      @sync_rounds_total.get(:relaxed)
+    end
+
+    def syncfs_rounds_total : UInt64
+      @syncfs_rounds_total.get(:relaxed)
+    end
+
+    def sync_files_total : UInt64
+      @sync_files_total.get(:relaxed)
+    end
+
+    def sync_batch_items_total : UInt64
+      @sync_batch_items_total.get(:relaxed)
+    end
+
+    def sync_duration_us_total : UInt64
+      @sync_duration_us_total.get(:relaxed)
+    end
+
+    def sync_max_files_per_round : UInt64
+      @sync_max_files_per_round.get(:relaxed)
+    end
+
+    def each_sync_duration_bucket(& : UInt64?, UInt64 ->) : Nil
+      cumulative = 0_u64
+      ptr = pointerof(@sync_duration_buckets).as(Atomic(UInt64)*)
+      @sync_duration_buckets.size.times do |i|
+        cumulative &+= ptr[i].get(:relaxed)
+        yield SYNC_DURATION_BUCKETS_US[i]?, cumulative
+      end
+    end
+
+    def each_sync_files_bucket(& : UInt64?, UInt64 ->) : Nil
+      cumulative = 0_u64
+      ptr = pointerof(@sync_files_buckets).as(Atomic(UInt64)*)
+      @sync_files_buckets.size.times do |i|
+        cumulative &+= ptr[i].get(:relaxed)
+        yield SYNC_FILES_BUCKETS[i]?, cumulative
+      end
+    end
+
     def initialize(@data_dir : String, @replicator : Clustering::Replicator? = nil)
       @data_dir_fd = LibC.open(data_dir.check_no_null_byte, LibC::O_RDONLY)
       raise IO::Error.from_errno("Failed to open #{data_dir}") if @data_dir_fd < 0
@@ -341,10 +395,16 @@ module LavinMQ
       end
       begin
         if Config.instance.sync?
+          batch_items = (batch.files.size + batch.paths.size + dirs.size).to_u64
+          t0 = Time.instant
           if paths
             syncfs = fsync_paths(batch.files, batch.paths, dirs)
           else
             syncfs_data_dir
+          end
+          if syncfs || batch_items > 0
+            elapsed_us = (Time.instant - t0).total_microseconds.to_u64
+            record_sync_round(syncfs, batch_items, elapsed_us)
           end
           @unmarked_writes = false if syncfs
         else
@@ -409,6 +469,23 @@ module LavinMQ
 
     private def syncfs_data_dir : Nil
       FileSystem.syncfs(@data_dir_fd)
+    end
+
+    private def record_sync_round(syncfs : Bool, batch_items : UInt64, elapsed_us : UInt64) : Nil
+      @sync_rounds_total.add(1_u64, :relaxed)
+      @syncfs_rounds_total.add(1_u64, :relaxed) if syncfs
+      @sync_files_total.add(batch_items, :relaxed) unless syncfs
+      @sync_batch_items_total.add(batch_items, :relaxed)
+      @sync_duration_us_total.add(elapsed_us, :relaxed)
+      if batch_items > @sync_max_files_per_round.get(:relaxed)
+        @sync_max_files_per_round.set(batch_items, :relaxed)
+      end
+
+      dur_idx = SYNC_DURATION_BUCKETS_US.index { |le| elapsed_us <= le } || SYNC_DURATION_BUCKETS_US.size
+      (pointerof(@sync_duration_buckets).as(Atomic(UInt64)*) + dur_idx).value.add(1_u64, :relaxed)
+
+      files_idx = SYNC_FILES_BUCKETS.index { |le| batch_items <= le } || SYNC_FILES_BUCKETS.size
+      (pointerof(@sync_files_buckets).as(Atomic(UInt64)*) + files_idx).value.add(1_u64, :relaxed)
     end
   end
 end
