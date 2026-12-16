@@ -312,7 +312,7 @@ module LavinMQ
 
       # Threshold of dirty files after which syncfs is used instead of per-file fdatasync (0 disables syncfs fallback)
       @[IniOpt(section: "main")]
-      property syncfs_threshold : Int32 = 0 # files
+      property syncfs_threshold : Int32 = 32 # files
 
       @[IniOpt(section: "main")]
       property ack_wal_segment_size : Int32 = 4 * 1024**2 # bytes

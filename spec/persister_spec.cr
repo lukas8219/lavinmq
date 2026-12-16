@@ -160,6 +160,30 @@ describe LavinMQ::Persister do
     end
   end
 
+  it "uses two-pass sync up to default syncfs_threshold (32), falls back above it, and allows 0 to disable fallback" do
+    with_amqp_server do |s|
+      LavinMQ::Config.instance.syncfs_threshold.should eq 32
+      with_channel(s) do |ch|
+        x = ch.exchange("bounded_fanout", "fanout")
+        queues = Array.new(34) do |i|
+          q = ch.queue("bounded_q#{i}")
+          q.bind(x.name, "")
+          q
+        end
+        ch.confirm_select
+        queues.first.publish_confirm "warmup"
+        last_sync(s).syncfs.should be_false
+
+        x.publish_confirm "over_threshold", ""
+        last_sync(s).syncfs.should be_true
+
+        LavinMQ::Config.instance.syncfs_threshold = 0
+        x.publish_confirm "no_fallback", ""
+        last_sync(s).syncfs.should be_false
+      end
+    end
+  end
+
   it "syncs the whole data dir instead of exiting when it's out of file descriptors" do
     with_datadir do |data_dir|
       persister = LavinMQ::Persister.new(data_dir)
@@ -717,7 +741,7 @@ describe LavinMQ::Persister, "segments the stores have emptied" do
 
   it "pipelines two-pass fdatasync across > 64 queues without falling back to syncfs when syncfs_threshold is 0" do
     with_amqp_server do |s|
-      LavinMQ::Config.instance.syncfs_threshold.should eq 0
+      LavinMQ::Config.instance.syncfs_threshold = 0
       with_channel(s) do |ch|
         x = ch.exchange("many_two_pass", "fanout")
         70.times do |i|
