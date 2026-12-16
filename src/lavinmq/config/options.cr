@@ -323,6 +323,19 @@ module LavinMQ
       @[IniOpt(section: "main")]
       property ack_wal_flush_interval_ms : Int32 = 5 # milliseconds
 
+      @[CliOpt("", "--confirm-journal=BOOL", "Enable ephemeral 2-slot ring ConfirmJournal for small/fanout confirmed publishes", section: "options")]
+      @[IniOpt(section: "main", reloadable: false)]
+      property? confirm_journal : Bool = false
+
+      @[IniOpt(section: "main", reloadable: false)]
+      property confirm_journal_segment_size : Int32 = 8 * 1024**2 # bytes
+
+      @[IniOpt(section: "main", reloadable: false)]
+      property confirm_journal_max_bytes : Int32 = 4096 # bytes
+
+      @[IniOpt(section: "main", reloadable: false)]
+      property confirm_journal_flush_interval_ms : Int32 = 1000 # milliseconds
+
       @[IniOpt(section: "mqtt")]
       property max_inflight_messages : UInt16 = UInt16::MAX # mqtt messages
 

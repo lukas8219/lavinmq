@@ -78,6 +78,8 @@ module LavinMQ
     @id_to_path = Hash(UInt32, String).new
     @deleted_store_ids = Set(UInt32).new
     @recovered_acks = Hash(String, Hash(UInt32, CompactAckSet)).new
+    @recovered_unlinked_segments = Hash(String, Set(UInt32)).new
+    @recovered_deleted_dirs = Set(String).new
 
     @staging_lock = Mutex.new(:unchecked)
     @active_staging = Array(StagingOp).new(1024)
@@ -190,6 +192,19 @@ module LavinMQ
       rel = relative_dir(msg_dir)
       @registry_lock.synchronize do
         @recovered_acks.delete(rel)
+      end
+    end
+
+    def segment_unlinked_or_deleted?(rel_dir : String, seg_id : UInt32) : Bool
+      @registry_lock.synchronize do
+        return true if @recovered_deleted_dirs.includes?(rel_dir)
+        if segs = @recovered_unlinked_segments[rel_dir]?
+          return true if segs.includes?(seg_id)
+        end
+        if sid = @path_to_id[rel_dir]?
+          return true if @deleted_store_ids.includes?(sid)
+        end
+        false
       end
     end
 
@@ -929,17 +944,9 @@ module LavinMQ
       when OP_ACK_RANGE_BATCH
         replay_ack_range_batch(payload, off, lim, recovered_by_id)
       when OP_SEG_UNLINKED
-        return if off + 9 > lim
-        id = IO::ByteFormat::LittleEndian.decode(UInt32, payload[off + 1, 4])
-        seg = IO::ByteFormat::LittleEndian.decode(UInt32, payload[off + 5, 4])
-        recovered_by_id[id]?.try(&.delete(seg))
-        off + 9
+        replay_seg_unlinked(payload, off, lim, id_paths, recovered_by_id)
       when OP_STORE_DELETED
-        return if off + 5 > lim
-        id = IO::ByteFormat::LittleEndian.decode(UInt32, payload[off + 1, 4])
-        id_paths.delete(id)
-        recovered_by_id.delete(id)
-        off + 5
+        replay_store_deleted(payload, off, lim, id_paths, recovered_by_id)
       when OP_PRUNE_ACKS
         replay_prune_acks(payload, off, lim, recovered_by_id)
       end
@@ -953,9 +960,36 @@ module LavinMQ
       plen = IO::ByteFormat::LittleEndian.decode(UInt16, payload[off + 5, 2]).to_i
       return if off + 7 + plen > lim
       rel = String.new(payload[off + 7, plen])
+      @recovered_deleted_dirs.delete(rel)
       id_paths[id] = rel
       recovered_by_id[id] ||= Hash(UInt32, CompactAckSet).new
       off + 7 + plen
+    end
+
+    private def replay_seg_unlinked(payload : Bytes, off : Int32, lim : Int32,
+                                    id_paths : Hash(UInt32, String),
+                                    recovered_by_id : Hash(UInt32, Hash(UInt32, CompactAckSet))) : Int32?
+      return if off + 9 > lim
+      id = IO::ByteFormat::LittleEndian.decode(UInt32, payload[off + 1, 4])
+      seg = IO::ByteFormat::LittleEndian.decode(UInt32, payload[off + 5, 4])
+      recovered_by_id[id]?.try(&.delete(seg))
+      if rel = id_paths[id]?
+        (@recovered_unlinked_segments[rel] ||= Set(UInt32).new) << seg
+      end
+      off + 9
+    end
+
+    private def replay_store_deleted(payload : Bytes, off : Int32, lim : Int32,
+                                     id_paths : Hash(UInt32, String),
+                                     recovered_by_id : Hash(UInt32, Hash(UInt32, CompactAckSet))) : Int32?
+      return if off + 5 > lim
+      id = IO::ByteFormat::LittleEndian.decode(UInt32, payload[off + 1, 4])
+      if rel = id_paths.delete(id)
+        @recovered_deleted_dirs << rel
+        @recovered_unlinked_segments.delete(rel)
+      end
+      recovered_by_id.delete(id)
+      off + 5
     end
 
     private def replay_ack_range_batch(payload : Bytes, off : Int32, lim : Int32,

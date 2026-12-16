@@ -594,6 +594,27 @@ module LavinMQ
                       help:  "Number of MFile memory-mapped files"})
         persister_metrics(writer)
         ack_store_metrics(writer)
+        confirm_journal_metrics(writer)
+      end
+
+      private def confirm_journal_metrics(writer)
+        cj = @server.confirm_journal
+        writer.write({name:  "confirm_journal_rounds_total",
+                      value: cj.rounds_total,
+                      type:  "counter",
+                      help:  "Total ConfirmJournal flush rounds written sequentially to ring slots"})
+        writer.write({name:  "confirm_journal_bytes_written_total",
+                      value: cj.bytes_written_total,
+                      type:  "counter",
+                      help:  "Total bytes written sequentially to ConfirmJournal ring slots"})
+        writer.write({name:  "confirm_journal_bypassed_total",
+                      value: cj.bypassed_total,
+                      type:  "counter",
+                      help:  "Total large single-queue confirmed publishes that bypassed ConfirmJournal"})
+        writer.write({name:  "confirm_journal_rotations_total",
+                      value: cj.rotations_total,
+                      type:  "counter",
+                      help:  "Total ConfirmJournal 2-slot ring rotations triggering background segment flush"})
       end
 
       private def ack_store_metrics(writer)

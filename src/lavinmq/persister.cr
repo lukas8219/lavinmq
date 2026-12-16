@@ -3,6 +3,7 @@ require "./logger"
 require "./mfile"
 require "./filesystem"
 require "./ack_store"
+require "./confirm_journal"
 require "./clustering/replicator"
 require "./clustering/follower"
 require "sync/exclusive"
@@ -169,8 +170,10 @@ module LavinMQ
     end
 
     getter ack_store : AckStore?
+    getter confirm_journal : ConfirmJournal?
 
-    def initialize(@data_dir : String, @replicator : Clustering::Replicator? = nil, @ack_store : AckStore? = nil)
+    def initialize(@data_dir : String, @replicator : Clustering::Replicator? = nil,
+                   @ack_store : AckStore? = nil, @confirm_journal : ConfirmJournal? = nil)
       @data_dir_fd = LibC.open(data_dir.check_no_null_byte, LibC::O_RDONLY)
       raise IO::Error.from_errno("Failed to open #{data_dir}") if @data_dir_fd < 0
       # Run on a dedicated thread so the blocking syscalls only stall this
@@ -243,6 +246,7 @@ module LavinMQ
       rescue ::Channel::ClosedError
         # The loop has exited (shutdown), and its final drain may have run
         # before our waiter was added. Its fd may be closed by now.
+        @confirm_journal.try &.flush_all_slots_sync
         @ack_store.try &.flush_sync
         File.open(@data_dir) { |dir| FileSystem.syncfs(dir.fd) } if Config.instance.sync?
         return
@@ -414,14 +418,16 @@ module LavinMQ
         if Config.instance.sync?
           batch_items = (batch.files.size + batch.paths.size + dirs.size).to_u64
           t0 = Time.instant
+          cj_flushed = flush_confirm_journal_in_drain(!batch.waiters.empty?)
           if paths
-            syncfs = fsync_paths(batch.files, batch.paths, dirs)
+            syncfs = fsync_paths(batch.files, batch.paths, dirs) if batch_items > 0
           else
             syncfs_data_dir
           end
-          if syncfs || batch_items > 0
+          total_items = batch_items + (cj_flushed ? 1_u64 : 0_u64)
+          if syncfs || total_items > 0
             elapsed_us = (Time.instant - t0).total_microseconds.to_u64
-            record_sync_round(syncfs, batch_items, elapsed_us)
+            record_sync_round(syncfs, total_items, elapsed_us)
           end
           @unmarked_writes = false if syncfs
         else
@@ -459,6 +465,17 @@ module LavinMQ
         target.enqueue_confirm_ack(id)
       end
       batch.waiters.each &.close
+    end
+
+    private def flush_confirm_journal_in_drain(sync_all : Bool) : Bool
+      cj = @confirm_journal
+      return false unless cj && cj.active?
+      if sync_all
+        cj.flush_all_slots_sync
+        true
+      else
+        cj.flush_pending_to_ring!
+      end
     end
 
     # Returns whether it fell back to syncing the whole filesystem

@@ -11,6 +11,10 @@ module LavinMQ::AMQP
     # messages first, then read the next from disk. For a delayed queue we
     # never want to read messages in the order they arrived (were written to disk).
     class DelayedMessageStore < MessageStore
+      protected def use_confirm_journal? : Bool
+        false
+      end
+
       # Redefine @requeued (defined in MessageStore)
       @requeued : RequeuedStore = DelayedRequeuedStore.new
 

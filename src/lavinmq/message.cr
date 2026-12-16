@@ -18,6 +18,10 @@ module LavinMQ
       false
     end
 
+    def journal_targets
+      nil
+    end
+
     MIN_BYTESIZE = 8 + 1 + 1 + 2 + 8 + 1
 
     def initialize(@timestamp : Int64, @exchange_name : String,
@@ -113,6 +117,7 @@ module LavinMQ
     # segment they were moved out of is unlinked, see
     # Persister#unlink_after_sync
     property? moved = false
+    property journal_targets : Array(ConfirmJournal::Target)? = nil
 
     def initialize(@timestamp : Int64, @exchange_name : String,
                    @routing_key : String, @properties : AMQ::Protocol::Properties,

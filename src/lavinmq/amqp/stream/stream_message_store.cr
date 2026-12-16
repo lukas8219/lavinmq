@@ -9,6 +9,10 @@ module LavinMQ::AMQP
       false
     end
 
+    protected def use_confirm_journal? : Bool
+      false
+    end
+
     getter new_messages = ::Channel(Bool).new
     # Signalled when the next max-age expiry may have moved: a new segment was
     # opened or max-age changed. Closed with the store.

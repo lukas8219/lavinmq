@@ -8,6 +8,7 @@ require "./clustering/server"
 require "./persister"
 require "./bool_channel"
 require "./rough_time"
+require "./confirm_journal"
 require "./message_store/requeued_store"
 
 module LavinMQ
@@ -29,6 +30,7 @@ module LavinMQ
     @acked_counts = Hash(UInt32, UInt32).new(0u32)
     @ack_store : AckStore? = nil
     @ack_store_id : UInt32 = 0_u32
+    @confirm_dir_id : UInt32 = 0_u32
     @requeued : RequeuedStore = PublishOrderedRequeuedStore.new
     @closed = false
     # Set when data can't be read, at load or later. Nothing is read from or
@@ -45,6 +47,10 @@ module LavinMQ
 
     protected def use_ack_store? : Bool
       @durable && !@persister.try(&.ack_store).nil?
+    end
+
+    protected def use_confirm_journal? : Bool
+      @durable && @replicator.nil?
     end
 
     def ack_count_for_segment(seg : UInt32) : UInt32
@@ -418,6 +424,7 @@ module LavinMQ
       @bytesize = 0_u64
       @size = 0_u32
       @empty.set true
+      @persister.try &.confirm_journal.try &.invalidate_dir(@confirm_dir_id) if @confirm_dir_id != 0_u32
     end
 
     private def delete_meta_files : Nil
@@ -437,6 +444,7 @@ module LavinMQ
       # files have nothing left to recover. The messages moved out of them
       # are only in their destinations now, so those are synced soon.
       @persister.try &.drain_soon
+      @persister.try &.confirm_journal.try &.invalidate_dir(@confirm_dir_id) if @confirm_dir_id != 0_u32
       @ack_store.try &.record_store_deleted(@ack_store_id, @msg_dir)
       @compact_deleted.clear
       @acked_counts.clear
@@ -600,11 +608,22 @@ module LavinMQ
       # After the replication dispatch, so the fsync request the persister
       # sends followers comes after this append in the stream
       if (msg.needs_sync? || msg.moved?) && (persister = @persister)
-        persister.mark_dirty(wfile)
+        mark_dirty_or_journal_target(persister, msg, wfile, wfile_id, sp)
       end
       random_access_for_sync(wfile) if !@synced_writes && synced?(msg)
       @segment_msg_count[wfile_id] += 1
       sp
+    end
+
+    private def mark_dirty_or_journal_target(persister : Persister, msg, wfile : MFile,
+                                             wfile_id : UInt32, sp : SegmentPosition) : Nil
+      if msg.needs_sync? && !msg.moved? && use_confirm_journal? &&
+         (targets = msg.journal_targets) && (cj = persister.confirm_journal) && cj.active?
+        @confirm_dir_id = cj.register_dir(@msg_dir) if @confirm_dir_id == 0_u32
+        targets << ConfirmJournal::Target.new(wfile, @confirm_dir_id, wfile_id, sp.position)
+      else
+        persister.mark_dirty(wfile)
+      end
     end
 
     # A message whose body can't be read is removed, so that half of it isn't

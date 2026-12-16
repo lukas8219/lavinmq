@@ -10,6 +10,10 @@ module LavinMQ
         false
       end
 
+      protected def use_confirm_journal? : Bool
+        false
+      end
+
       @packet_ids = Hash(SegmentPosition, UInt16).new
 
       def remember_packet_id(sp : SegmentPosition, packet_id : UInt16) : Nil

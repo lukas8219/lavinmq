@@ -50,7 +50,8 @@ module LavinMQ
       FileSystem.mkdir_p @data_dir
       Schema.verify(@data_dir, @replicator)
       @ack_store = AckStore.new(@data_dir, @replicator)
-      @persister = Persister.new(@data_dir, @replicator, @ack_store)
+      @confirm_journal = ConfirmJournal.new(@data_dir, @replicator, @ack_store)
+      @persister = Persister.new(@data_dir, @replicator, @ack_store, @confirm_journal)
       @users = Auth::UserStore.new(@data_dir, @replicator)
       @vhosts = VHostStore.new(@data_dir, @users, @replicator, @persister)
       @parameters = ParameterStore(Parameter).new(@data_dir, "parameters.json", @replicator)
@@ -63,6 +64,7 @@ module LavinMQ
     end
 
     getter persister : Persister
+    getter confirm_journal : ConfirmJournal
 
     def followers
       @replicator.try(&.followers) || Array(Clustering::Follower).new
@@ -81,6 +83,7 @@ module LavinMQ
       close_log_exchange
       @persister.close
       @vhosts.close
+      @confirm_journal.close
       @ack_store.close
       @replicator.try &.clear
       @authenticator.try &.cleanup
@@ -124,6 +127,7 @@ module LavinMQ
       @persister.close
       Log.debug { "Closing vhosts" }
       @vhosts.close
+      @confirm_journal.close
       @ack_store.close
     end
 

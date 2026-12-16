@@ -287,6 +287,7 @@ module LavinMQ
 
       @visited = Set(Exchange).new
       @found_queues = Set(Queue).new
+      @journal_targets = Array(ConfirmJournal::Target).new
 
       record TxMessage, message : Message, mandatory : Bool, immediate : Bool
       @tx_publishes = Array(TxMessage).new
@@ -301,7 +302,7 @@ module LavinMQ
 
         msg.needs_sync = true if @confirm
         confirm do
-          result = @client.vhost.publish msg, @next_publish_immediate, @visited, @found_queues
+          result = publish_with_confirm_journal(msg)
           basic_return(msg, @next_publish_mandatory, @next_publish_immediate) unless result.routed? || result.rejected?
           result
         rescue e : LavinMQ::Error::PreconditionFailed
@@ -309,6 +310,26 @@ module LavinMQ
           code = ChannelReplyCode::PRECONDITION_FAILED
           send AMQP::Frame::Channel::Close.new(@id, code.value, ReplyText.build(code, e.message), 60_u16, 40_u16)
           Exchange::PublishResult::None
+        end
+      end
+
+      private def publish_with_confirm_journal(msg) : Exchange::PublishResult
+        cj = @confirm ? @client.vhost.persister.confirm_journal : nil
+        return @client.vhost.publish(msg, @next_publish_immediate, @visited, @found_queues) unless cj && cj.active?
+        if msg.bytesize >= Config.instance.confirm_journal_max_bytes
+          cj.record_bypassed
+          return @client.vhost.publish(msg, @next_publish_immediate, @visited, @found_queues)
+        end
+
+        @journal_targets.clear
+        msg.journal_targets = @journal_targets
+        begin
+          result = @client.vhost.publish(msg, @next_publish_immediate, @visited, @found_queues)
+          cj.append_publish(msg, @journal_targets) unless @journal_targets.empty?
+          result
+        ensure
+          msg.journal_targets = nil
+          @journal_targets.clear
         end
       end
 
