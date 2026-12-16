@@ -160,9 +160,11 @@ describe LavinMQ::Persister do
     end
   end
 
-  it "uses two-pass sync up to default syncfs_threshold (32), falls back above it, and allows 0 to disable fallback" do
+  it "defaults syncfs_threshold to 0 and fdatasync_threads to 8 while allowing explicit syncfs_threshold fallback" do
     with_amqp_server do |s|
-      LavinMQ::Config.instance.syncfs_threshold.should eq 32
+      LavinMQ::Config.instance.syncfs_threshold.should eq 0
+      LavinMQ::Config.instance.fdatasync_threads.should eq 8
+      LavinMQ::Config.instance.syncfs_threshold = 32
       with_channel(s) do |ch|
         x = ch.exchange("bounded_fanout", "fanout")
         queues = Array.new(34) do |i|
@@ -752,6 +754,25 @@ describe LavinMQ::Persister, "segments the stores have emptied" do
         sync = last_sync(s)
         sync.syncfs.should be_false
         sync.paths.size.should be >= 70
+      end
+    end
+  end
+
+  it "parallelizes pass-2 fdatasync across fanout queues and shuts down worker pool cleanly" do
+    with_amqp_server do |s|
+      with_channel(s) do |ch|
+        x = ch.exchange("parallel_pass2", "fanout")
+        queues = Array.new(40) do |i|
+          q = ch.queue("par_q_#{i}", durable: true)
+          q.bind(x.name, "")
+          q
+        end
+        ch.confirm_select
+        5.times { |i| x.publish_confirm "msg-#{i}", "" }
+        sync = last_sync(s)
+        sync.syncfs.should be_false
+        sync.paths.size.should be >= 40
+        queues.each(&.message_count.should(eq(5)))
       end
     end
   end

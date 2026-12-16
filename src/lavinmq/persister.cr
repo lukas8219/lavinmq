@@ -6,6 +6,8 @@ require "./ack_store"
 require "./clustering/replicator"
 require "./clustering/follower"
 require "sync/exclusive"
+require "sync/mutex"
+require "sync/condition_variable"
 require "../stdlib/isolated_wait_for"
 
 module LavinMQ
@@ -113,6 +115,18 @@ module LavinMQ
     MAX_OPEN_FDS_PER_PASS = 512
     @open_file_fds = Array(Int32).new(64)
     @open_dir_fds = Array(Int32).new(16)
+    @fdatasync_mu = Sync::Mutex.new(:unchecked)
+    @fdatasync_work_cv : Sync::ConditionVariable
+    @fdatasync_done_cv : Sync::ConditionVariable
+    @fdatasync_pool_started = false
+    @fdatasync_pool_closed = false
+    @fdatasync_workers = 0
+    @fdatasync_epoch = 0_u64
+    @fdatasync_pending_workers = 0
+    @fdatasync_fds_ptr = Pointer(Int32).null
+    @fdatasync_fds_count = 0
+    @fdatasync_next_idx = Atomic(Int32).new(0)
+    @fdatasync_error : Exception? = nil
 
     SYNC_DURATION_BUCKETS_US = StaticArray[500_u64, 1_000_u64, 2_000_u64, 5_000_u64, 10_000_u64, 25_000_u64, 50_000_u64, 100_000_u64, 250_000_u64]
     SYNC_FILES_BUCKETS       = StaticArray[4_u64, 16_u64, 32_u64, 64_u64, 128_u64, 256_u64, 512_u64]
@@ -171,6 +185,8 @@ module LavinMQ
     getter ack_store : AckStore?
 
     def initialize(@data_dir : String, @replicator : Clustering::Replicator? = nil, @ack_store : AckStore? = nil)
+      @fdatasync_work_cv = Sync::ConditionVariable.new(@fdatasync_mu)
+      @fdatasync_done_cv = Sync::ConditionVariable.new(@fdatasync_mu)
       @data_dir_fd = LibC.open(data_dir.check_no_null_byte, LibC::O_RDONLY)
       raise IO::Error.from_errno("Failed to open #{data_dir}") if @data_dir_fd < 0
       # Run on a dedicated thread so the blocking syscalls only stall this
@@ -369,6 +385,7 @@ module LavinMQ
       # @publish_confirm_requested is closed; flush anything that was persisted
       # but not yet confirmed before exiting.
       drain
+      shutdown_fdatasync_pool
       @synced_added.close
       LibC.close(@data_dir_fd) if @data_dir_fd >= 0
     end
@@ -547,11 +564,106 @@ module LavinMQ
       private def flush_open_file_chunk : Nil
         return if @open_file_fds.empty?
         begin
-          @open_file_fds.each do |fd|
-            FileSystem.fdatasync(fd)
+          count = @open_file_fds.size
+          threads = Config.instance.fdatasync_threads
+          if count < 8 || threads <= 1
+            @open_file_fds.each do |fd|
+              FileSystem.fdatasync(fd)
+            end
+          else
+            flush_open_file_chunk_parallel(count, threads)
           end
         ensure
           close_fds(@open_file_fds)
+        end
+      end
+
+      private def ensure_fdatasync_pool_started(threads : Int32) : Int32
+        workers = Math.max(1, threads - 1)
+        @fdatasync_mu.synchronize do
+          return @fdatasync_workers if @fdatasync_pool_started
+          @fdatasync_pool_started = true
+          @fdatasync_workers = workers
+          workers.times do |i|
+            Fiber::ExecutionContext::Isolated.new("Persister fdatasync worker #{i}") { fdatasync_worker_loop }
+          end
+          workers
+        end
+      end
+
+      private def flush_open_file_chunk_parallel(count : Int32, threads : Int32) : Nil
+        workers = ensure_fdatasync_pool_started(threads)
+        fds_ptr = @open_file_fds.to_unsafe
+        @fdatasync_mu.synchronize do
+          @fdatasync_fds_ptr = fds_ptr
+          @fdatasync_fds_count = count
+          @fdatasync_next_idx.set(0, :relaxed)
+          @fdatasync_error = nil
+          @fdatasync_pending_workers = workers
+          @fdatasync_epoch &+= 1_u64
+          @fdatasync_work_cv.broadcast
+        end
+
+        caller_err = run_fdatasync_slice(fds_ptr, count)
+
+        first_err = @fdatasync_mu.synchronize do
+          @fdatasync_error = caller_err if caller_err && @fdatasync_error.nil?
+          while @fdatasync_pending_workers > 0
+            @fdatasync_done_cv.wait
+          end
+          @fdatasync_fds_ptr = Pointer(Int32).null
+          @fdatasync_fds_count = 0
+          err = @fdatasync_error
+          @fdatasync_error = nil
+          err
+        end
+        raise first_err if first_err
+      end
+
+      private def fdatasync_worker_loop : Nil
+        seen_epoch = 0_u64
+        loop do
+          fds_ptr = Pointer(Int32).null
+          count = 0
+          @fdatasync_mu.synchronize do
+            while !@fdatasync_pool_closed && @fdatasync_epoch == seen_epoch
+              @fdatasync_work_cv.wait
+            end
+            return if @fdatasync_pool_closed
+            seen_epoch = @fdatasync_epoch
+            fds_ptr = @fdatasync_fds_ptr
+            count = @fdatasync_fds_count
+          end
+
+          err = run_fdatasync_slice(fds_ptr, count)
+
+          @fdatasync_mu.synchronize do
+            @fdatasync_error = err if err && @fdatasync_error.nil?
+            if (@fdatasync_pending_workers -= 1) == 0
+              @fdatasync_done_cv.signal
+            end
+          end
+        end
+      end
+
+      private def run_fdatasync_slice(fds_ptr : Pointer(Int32), count : Int32) : Exception?
+        loop do
+          idx = @fdatasync_next_idx.add(1, :relaxed)
+          break if idx >= count
+          begin
+            FileSystem.fdatasync(fds_ptr[idx])
+          rescue ex
+            return ex
+          end
+        end
+        nil
+      end
+
+      private def shutdown_fdatasync_pool : Nil
+        @fdatasync_mu.synchronize do
+          return unless @fdatasync_pool_started
+          @fdatasync_pool_closed = true
+          @fdatasync_work_cv.broadcast
         end
       end
 
@@ -569,6 +681,9 @@ module LavinMQ
       private def close_fds(fds : Array(Int32)) : Nil
         fds.each { |fd| LibC.close(fd) if fd >= 0 }
         fds.clear
+      end
+    {% else %}
+      private def shutdown_fdatasync_pool : Nil
       end
     {% end %}
 
