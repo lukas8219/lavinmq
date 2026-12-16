@@ -714,4 +714,21 @@ describe LavinMQ::Persister, "segments the stores have emptied" do
       end
     end
   end
+
+  it "pipelines two-pass fdatasync across > 64 queues without falling back to syncfs when syncfs_threshold is 0" do
+    with_amqp_server do |s|
+      LavinMQ::Config.instance.syncfs_threshold.should eq 0
+      with_channel(s) do |ch|
+        x = ch.exchange("many_two_pass", "fanout")
+        70.times do |i|
+          ch.queue("many_tp_#{i}").bind(x.name, "")
+        end
+        ch.confirm_select
+        x.publish_confirm "to all", ""
+        sync = last_sync(s)
+        sync.syncfs.should be_false
+        sync.paths.size.should be >= 70
+      end
+    end
+  end
 end

@@ -62,7 +62,8 @@ module LavinMQ
       # doesn't look at the paths, so they stop being collected there, which
       # bounds them on a server that rarely confirms
       def add_path(path : String) : Nil
-        if paths.size < Config.instance.syncfs_threshold || paths.includes?(path)
+        threshold = Config.instance.syncfs_threshold
+        if threshold <= 0 || paths.size < threshold || paths.includes?(path)
           paths.add(path)
         else
           @syncfs = true
@@ -106,6 +107,10 @@ module LavinMQ
     # Acks, dirty files and sync waiters share one lock, so a drain swaps out
     # every file marked before the acks it confirms
     @pending = Sync::Exclusive(Batch).new(Batch.new, :unchecked)
+
+    MAX_OPEN_FDS_PER_PASS = 512
+    @open_file_fds = Array(Int32).new(64)
+    @open_dir_fds = Array(Int32).new(16)
 
     SYNC_DURATION_BUCKETS_US = StaticArray[500_u64, 1_000_u64, 2_000_u64, 5_000_u64, 10_000_u64, 25_000_u64, 50_000_u64, 100_000_u64, 250_000_u64]
     SYNC_FILES_BUCKETS       = StaticArray[4_u64, 16_u64, 32_u64, 64_u64, 128_u64, 256_u64, 512_u64]
@@ -375,9 +380,10 @@ module LavinMQ
       batch.files.each &.clear_needs_msync!
       dirs = Set(String).new
       batch.files.each { |f| dirs << File.dirname(f.path) if f.take_created! }
+      threshold = Config.instance.syncfs_threshold
       syncfs = batch.syncfs? || !batch.waiters.empty? ||
                (@unmarked_writes && batch.after_sync?) ||
-               batch.files.size + batch.paths.size + dirs.size > Config.instance.syncfs_threshold
+               (threshold > 0 && batch.files.size + batch.paths.size + dirs.size > threshold)
       paths = batch.files.map(&.path).concat(batch.paths).concat(dirs) unless syncfs
       replicator = @replicator
       if replicator
@@ -446,16 +452,37 @@ module LavinMQ
 
     # Returns whether it fell back to syncing the whole filesystem
     private def fsync_paths(files, paths, dirs) : Bool
-      files.each &.fsync
-      paths.each do |path|
-        File.open(path, &.fsync)
-      rescue File::NotFoundError
-      end
-      dirs.each do |dir|
-        File.open(dir, &.fsync)
-      rescue File::NotFoundError
-      end
-      false
+      {% if flag?(:linux) %}
+        begin
+          files.each do |file|
+            next if file.deleted?
+            open_and_queue_file(file.path, maybe_dir: false)
+          end
+          paths.each do |path|
+            open_and_queue_file(path, maybe_dir: true)
+          end
+          flush_open_file_chunk
+          dirs.each do |dir|
+            open_and_queue_dir(dir)
+          end
+          flush_open_dir_chunk
+          false
+        ensure
+          close_fds(@open_file_fds)
+          close_fds(@open_dir_fds)
+        end
+      {% else %}
+        files.each &.fsync
+        paths.each do |path|
+          File.open(path, &.fsync)
+        rescue File::NotFoundError
+        end
+        dirs.each do |dir|
+          File.open(dir, &.fsync)
+        rescue File::NotFoundError
+        end
+        false
+      {% end %}
     rescue ex : IO::Error | RuntimeError
       raise ex unless FileSystem.out_of_file_descriptors?(ex)
       # Opening a path to fsync it needs a free descriptor, and so does the
@@ -466,6 +493,73 @@ module LavinMQ
       syncfs_data_dir
       true
     end
+
+    {% if flag?(:linux) %}
+      private def open_and_queue_file(path : String, *, maybe_dir : Bool) : Nil
+        fd, errno = Fiber.syscall do
+          {LibC.open(path.check_no_null_byte, LibC::O_RDONLY | LibC::O_CLOEXEC), Errno.value}
+        end
+        if fd < 0
+          return if errno == Errno::ENOENT
+          raise IO::Error.from_os_error("open(#{path})", errno)
+        end
+        queued = false
+        begin
+          if maybe_dir && LibC.fstat(fd, out st) == 0 && (st.st_mode & LibC::S_IFMT.to_u32) == LibC::S_IFDIR.to_u32
+            @open_dir_fds << fd
+            queued = true
+            flush_open_dir_chunk if @open_dir_fds.size >= MAX_OPEN_FDS_PER_PASS
+          else
+            FileSystem.sync_file_range_write(fd)
+            @open_file_fds << fd
+            queued = true
+            flush_open_file_chunk if @open_file_fds.size >= MAX_OPEN_FDS_PER_PASS
+          end
+        rescue ex
+          LibC.close(fd) unless queued
+          raise ex
+        end
+      end
+
+      private def open_and_queue_dir(dir : String) : Nil
+        fd, errno = Fiber.syscall do
+          {LibC.open(dir.check_no_null_byte, LibC::O_RDONLY | LibC::O_CLOEXEC), Errno.value}
+        end
+        if fd < 0
+          return if errno == Errno::ENOENT
+          raise IO::Error.from_os_error("open(#{dir})", errno)
+        end
+        @open_dir_fds << fd
+        flush_open_dir_chunk if @open_dir_fds.size >= MAX_OPEN_FDS_PER_PASS
+      end
+
+      private def flush_open_file_chunk : Nil
+        return if @open_file_fds.empty?
+        begin
+          @open_file_fds.each do |fd|
+            FileSystem.fdatasync(fd)
+          end
+        ensure
+          close_fds(@open_file_fds)
+        end
+      end
+
+      private def flush_open_dir_chunk : Nil
+        return if @open_dir_fds.empty?
+        begin
+          @open_dir_fds.each do |fd|
+            FileSystem.fsync_fd(fd)
+          end
+        ensure
+          close_fds(@open_dir_fds)
+        end
+      end
+
+      private def close_fds(fds : Array(Int32)) : Nil
+        fds.each { |fd| LibC.close(fd) if fd >= 0 }
+        fds.clear
+      end
+    {% end %}
 
     private def syncfs_data_dir : Nil
       FileSystem.syncfs(@data_dir_fd)
