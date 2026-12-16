@@ -315,6 +315,9 @@ module LavinMQ
       property syncfs_threshold : Int32 = 32 # files
 
       @[IniOpt(section: "main")]
+      property confirm_linger_us : Int32 = 200 # microseconds (0 disables adaptive micro-linger)
+
+      @[IniOpt(section: "main")]
       property ack_wal_segment_size : Int32 = 4 * 1024**2 # bytes
 
       @[IniOpt(section: "main")]
