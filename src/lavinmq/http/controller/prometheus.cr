@@ -614,7 +614,11 @@ module LavinMQ
         writer.write({name:  "confirm_journal_rotations_total",
                       value: cj.rotations_total,
                       type:  "counter",
-                      help:  "Total ConfirmJournal 2-slot ring rotations triggering background segment flush"})
+                      help:  "Total ConfirmJournal 3-slot ring rotations triggering background segment flush"})
+        writer.write({name:  "confirm_journal_direct_io_enabled",
+                      value: cj.direct_io_enabled? ? 1 : 0,
+                      type:  "gauge",
+                      help:  "Whether ConfirmJournal ring slots are open with O_DIRECT|O_DSYNC (1=enabled, 0=buffered)"})
       end
 
       private def ack_store_metrics(writer)

@@ -74,12 +74,15 @@ module LavinMQ
 
     @flush_lock = Mutex.new(:unchecked)
     @ring_fds : StaticArray(Int32, 3) = StaticArray[-1, -1, -1]
+    @slot_direct_io : StaticArray(Bool, 3) = StaticArray[false, false, false]
+    @direct_io_enabled = Atomic(Bool).new(false)
+    @direct_io_fallback_logged = false
     @active_slot : Int32 = 0
     @active_epoch : UInt64 = 1_u64
     @active_offset : Int64 = 0_i64
     @active_page_seq : UInt32 = 0_u32
-    @tail_buf = Bytes.new(PAGE_SIZE, 0_u8)
-    @frame_buf = Bytes.new(65_536, 0_u8)
+    @tail_buf = Bytes.empty
+    @frame_buf = Bytes.empty
     @tail_payload_len : Int32 = 0
     @active_opened_at : Time::Instant = Time.instant
     @active_dirty_files = Set(MFile).new
@@ -117,6 +120,10 @@ module LavinMQ
       @rotations_total.get(:relaxed)
     end
 
+    def direct_io_enabled? : Bool
+      @direct_io_enabled.get(:relaxed)
+    end
+
     def record_bypassed : Nil
       @bypassed_total.add(1_u64, :relaxed)
     end
@@ -126,6 +133,10 @@ module LavinMQ
       recover!
       spawn(name: "ConfirmJournal flush timer") { timer_loop }
       Fiber::ExecutionContext::Isolated.new("ConfirmJournal slot flusher") { slot_flusher_loop }
+    end
+
+    def finalize : Nil
+      free_buffers
     end
 
     def active? : Bool
@@ -218,13 +229,46 @@ module LavinMQ
           LibC.close(fd)
           @ring_fds[i] = -1
         end
+        @slot_direct_io[i] = false
       end
+      @direct_io_enabled.set(false, :relaxed)
       @dir_lock.synchronize do
         if @dirs_fd >= 0
           LibC.close(@dirs_fd)
           @dirs_fd = -1
         end
       end
+      free_buffers
+    end
+
+    private def alloc_page_aligned_buf(size : Int32) : Bytes
+      aligned = ((size + PAGE_SIZE - 1) // PAGE_SIZE) * PAGE_SIZE
+      ptr = LibC.mmap(Pointer(Void).null, LibC::SizeT.new(aligned),
+        LibC::PROT_READ | LibC::PROT_WRITE,
+        LibC::MAP_PRIVATE | LibC::MAP_ANON, -1, LibC::OffT.new(0))
+      raise RuntimeError.from_errno("mmap(#{aligned})") if ptr == LibC::MAP_FAILED
+      Bytes.new(ptr.as(Pointer(UInt8)), aligned)
+    end
+
+    private def free_page_aligned_buf(buf : Bytes) : Nil
+      return if buf.empty?
+      LibC.munmap(buf.to_unsafe.as(Pointer(Void)), LibC::SizeT.new(buf.size))
+    end
+
+    private def free_buffers : Nil
+      unless @tail_buf.empty?
+        free_page_aligned_buf(@tail_buf)
+        @tail_buf = Bytes.empty
+      end
+      unless @frame_buf.empty?
+        free_page_aligned_buf(@frame_buf)
+        @frame_buf = Bytes.empty
+      end
+    end
+
+    private def ensure_aligned_buffers_locked : Nil
+      @tail_buf = alloc_page_aligned_buf(PAGE_SIZE) if @tail_buf.empty?
+      @frame_buf = alloc_page_aligned_buf(65_536) if @frame_buf.empty?
     end
 
     private def relative_dir(dir : String) : String
@@ -238,30 +282,53 @@ module LavinMQ
     end
 
     private def ensure_journal_ready_locked : Nil
+      ensure_aligned_buffers_locked
       return if @ring_fds[0] >= 0
       FileSystem.mkdir_p(@journal_dir)
       seg_size = ring_segment_size
       NUM_SLOTS.times do |i|
         path = File.join(@journal_dir, RING_FILES[i])
-        fd = open_ring_fd(path, seg_size)
+        fd = open_ring_fd(path, seg_size, i)
         @ring_fds[i] = fd
       end
+      @direct_io_enabled.set(@slot_direct_io.all?, :relaxed)
       FileSystem.fsync_dir(@journal_dir) if Config.instance.sync?
       @active_opened_at = Time.instant
     end
 
-    private def open_ring_fd(path : String, seg_size : Int64) : Int32
+    private def open_ring_fd(path : String, seg_size : Int64, slot_idx : Int32) : Int32
       existed = File.exists?(path)
       flags = LibC::O_RDWR | LibC::O_CREAT | LibC::O_CLOEXEC
       fd, errno = Fiber.syscall do
         {LibC.open(path.check_no_null_byte, flags, 0o644), Errno.value}
       end
       raise IO::Error.from_os_error("open(#{path})", errno) if fd < 0
+      @slot_direct_io[slot_idx] = false
       begin
         if !existed || file_fd_size(fd) < seg_size
           FileSystem.prezero_file(fd, seg_size)
           FileSystem.fsync_fd(fd) if Config.instance.sync?
         end
+        {% if flag?(:linux) %}
+          if Config.instance.confirm_journal_direct_io? && Config.instance.sync?
+            dflags = LibC::O_RDWR | LibC::O_CLOEXEC | LibC::O_DIRECT | LibC::O_DSYNC
+            dfd, derr = Fiber.syscall do
+              {LibC.open(path.check_no_null_byte, dflags, 0o644), Errno.value}
+            end
+            if dfd >= 0
+              LibC.close(fd)
+              @slot_direct_io[slot_idx] = true
+              return dfd
+            elsif derr == Errno::EINVAL || derr == Errno::EOPNOTSUPP || derr == Errno::EPERM
+              unless @direct_io_fallback_logged
+                @direct_io_fallback_logged = true
+                Log.warn { "ConfirmJournal O_DIRECT|O_DSYNC unsupported on #{path} (#{derr}), falling back to buffered I/O" }
+              end
+            else
+              raise IO::Error.from_os_error("open(#{path}, O_DIRECT|O_DSYNC)", derr)
+            end
+          end
+        {% end %}
         fd
       rescue ex
         LibC.close(fd)
@@ -369,7 +436,7 @@ module LavinMQ
         seal_tail_page_if_present_locked
         write_full_aligned_frame_locked(fd, payload)
       end
-      FileSystem.fdatasync(fd) if Config.instance.sync?
+      FileSystem.fdatasync(fd) if Config.instance.sync? && !@slot_direct_io[@active_slot]
     end
 
     private def write_subpage_tail_locked(fd : Int32, payload : Bytes) : Nil
@@ -396,8 +463,10 @@ module LavinMQ
 
     private def ensure_frame_buf(min_size : Int32) : Bytes
       if @frame_buf.size < min_size
-        new_size = (((min_size + PAGE_SIZE - 1) // PAGE_SIZE) * PAGE_SIZE)
-        @frame_buf = Bytes.new(new_size, 0_u8)
+        new_buf = alloc_page_aligned_buf(min_size)
+        old_buf = @frame_buf
+        @frame_buf = new_buf
+        free_page_aligned_buf(old_buf)
       end
       @frame_buf
     end

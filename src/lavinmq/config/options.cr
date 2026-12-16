@@ -339,6 +339,9 @@ module LavinMQ
       @[IniOpt(section: "main", reloadable: false)]
       property confirm_journal_flush_interval_ms : Int32 = 1000 # milliseconds
 
+      @[IniOpt(section: "main", reloadable: false)]
+      property? confirm_journal_direct_io : Bool = true
+
       @[IniOpt(section: "mqtt")]
       property max_inflight_messages : UInt16 = UInt16::MAX # mqtt messages
 

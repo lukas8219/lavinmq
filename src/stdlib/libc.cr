@@ -5,6 +5,12 @@ lib LibC
     SYNC_FILE_RANGE_WAIT_BEFORE = 1_u32
     SYNC_FILE_RANGE_WRITE       = 2_u32
     SYNC_FILE_RANGE_WAIT_AFTER  = 4_u32
+    O_DSYNC                     = 0o10000
+    {% if flag?(:aarch64) %}
+      O_DIRECT = 0o200000
+    {% else %}
+      O_DIRECT = 0o40000
+    {% end %}
 
     fun get_phys_pages : Int32
     fun syncfs(fd : Int) : Int

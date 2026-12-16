@@ -324,4 +324,47 @@ describe LavinMQ::ConfirmJournal do
       FileUtils.rm_rf(data_dir)
     end
   end
+
+  it "respects confirm_journal_direct_io = false without opening O_DIRECT" do
+    cfg = confirm_journal_config(LavinMQ::Config.instance.data_dir)
+    cfg.confirm_journal_direct_io = false
+    with_amqp_server(config: cfg) do |s|
+      with_channel(s) do |ch|
+        q = ch.queue("dio-off-q", durable: true)
+        3.times { |i| q.publish_confirm("buffered-#{i}") }
+        s.confirm_journal.direct_io_enabled?.should be_false
+      end
+      restart_server(s)
+      s.vhosts["/"].queue("dio-off-q").message_count.should eq 3
+    end
+  end
+
+  it "handles O_DIRECT|O_DSYNC subpage tail reuse, multipage frames, and recovery cleanly" do
+    base_dir = Dir.exists?("/overlay/lavinmq-bench") ? "/overlay/lavinmq-bench/cj_spec_dio_#{Random.rand(1_000_000)}" : File.tempname("lavinmq", "cjdio")
+    FileUtils.mkdir_p(base_dir)
+    begin
+      cfg = confirm_journal_config(base_dir, ring_seg_size: 65_536, flush_interval_ms: 5000)
+      cfg.confirm_journal_direct_io = true
+      with_amqp_server(config: cfg) do |s|
+        with_channel(s) do |ch|
+          ch.confirm_select
+          q = ch.queue("dio-q", durable: true)
+          # 1) Sub-page tail reuse (2 tiny publishes)
+          q.publish_confirm("subpage-1")
+          q.publish_confirm("subpage-2")
+          # 2) Multi-page frame (> 4096 bytes batched payload of < 4 KB messages)
+          props = AMQ::Protocol::Properties.new(delivery_mode: 2_u8)
+          10.times { |i| ch.basic_publish("batch-#{i}-#{"x" * 1024}", "", q.name, props: props) }
+          cj_wait_confirms(ch)
+          if Dir.exists?("/overlay/lavinmq-bench")
+            s.confirm_journal.direct_io_enabled?.should be_true
+          end
+        end
+        restart_server(s)
+        s.vhosts["/"].queue("dio-q").message_count.should eq 12
+      end
+    ensure
+      FileUtils.rm_rf(base_dir)
+    end
+  end
 end
