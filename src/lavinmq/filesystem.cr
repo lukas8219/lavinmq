@@ -25,6 +25,59 @@ module LavinMQ
       {% end %}
     end
 
+    def self.fdatasync(fd : Int32) : Nil
+      ret, errno = Fiber.syscall do
+        {LibC.fdatasync(fd), Errno.value}
+      end
+      raise IO::Error.from_os_error("fdatasync", errno) if ret != 0
+    end
+
+    def self.fsync_fd(fd : Int32) : Nil
+      ret, errno = Fiber.syscall do
+        {LibC.fsync(fd), Errno.value}
+      end
+      raise IO::Error.from_os_error("fsync", errno) if ret != 0
+    end
+
+    def self.pwrite_full(fd : Int32, slice : Bytes, offset : Int64) : Nil
+      written = 0
+      total = slice.size
+      ptr = slice.to_unsafe
+      while written < total
+        ret, errno = Fiber.syscall do
+          {LibC.pwrite(fd, ptr + written, LibC::SizeT.new(total - written), LibC::OffT.new(offset + written)), Errno.value}
+        end
+        if ret < 0
+          next if errno == Errno::EINTR
+          raise IO::Error.from_os_error("pwrite", errno)
+        end
+        raise IO::Error.new("pwrite returned 0 bytes") if ret == 0
+        written += ret.to_i
+      end
+    end
+
+    def self.preallocate(fd : Int32, size : Int64, keep_size : Bool = false) : Nil
+      {% if flag?(:linux) %}
+        mode = keep_size ? LibC::FALLOC_FL_KEEP_SIZE : 0
+        loop do
+          ret, errno = Fiber.syscall do
+            {LibC.fallocate(fd, mode, 0, LibC::OffT.new(size)), Errno.value}
+          end
+          return if ret == 0
+          next if errno == Errno::EINTR
+          if errno == Errno::EOPNOTSUPP || errno == Errno::ENOSYS
+            break
+          end
+          raise IO::Error.from_os_error("fallocate", errno)
+        end
+      {% end %}
+      return if keep_size
+      ret, errno = Fiber.syscall do
+        {LibC.ftruncate(fd, LibC::OffT.new(size)), Errno.value}
+      end
+      raise IO::Error.from_os_error("ftruncate", errno) if ret != 0
+    end
+
     def self.fsync_dir(path : String) : Nil
       return unless Config.instance.sync?
       File.open(path, &.fsync)

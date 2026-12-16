@@ -709,14 +709,12 @@ describe LavinMQ::AMQP::Queue do
           queue = s.vhosts["/"].queue("ack-open").as(LavinMQ::AMQP::DurableQueue)
           2.times { |i| q.publish_confirm "m#{i}" }
           msg = q.get(no_ack: false).should_not be_nil
-          # The ack file can't be opened, as when the broker is out of file descriptors
-          acks = File.join(queue.@data_dir, "acks.0000000001")
-          Dir.mkdir(acks)
+          s.ack_store.fail_writes_for_spec = true
           msg.ack
           should_eventually(be_true) { queue.state.paused? }
           queue.paused_reason.should eq "store_error"
           ch.closed?.should be_false
-          Dir.delete(acks)
+          s.ack_store.fail_writes_for_spec = false
           queue.resume!
           q.get(no_ack: true).try(&.body_io.to_s).should eq "m1"
         end
@@ -731,7 +729,7 @@ describe LavinMQ::AMQP::Queue do
           3.times { |i| q.publish_confirm "m#{i}" }
           msgs = Array.new(3) { q.get(no_ack: false).should_not be_nil }
           queue.pause!
-          Dir.mkdir(File.join(queue.@data_dir, "acks.0000000001"))
+          s.ack_store.fail_writes_for_spec = true
           Log.capture("lmq.queue", :error) do |logs|
             msgs.each &.ack
             should_eventually(be_true) { queue.state.paused? }
@@ -748,7 +746,7 @@ describe LavinMQ::AMQP::Queue do
           q = ch.queue("ack-open-purge", durable: true)
           queue = s.vhosts["/"].queue("ack-open-purge").as(LavinMQ::AMQP::DurableQueue)
           2.times { |i| q.publish_confirm "m#{i}" }
-          Dir.mkdir(File.join(queue.@data_dir, "acks.0000000001"))
+          s.ack_store.fail_writes_for_spec = true
           expect_raises(LavinMQ::MessageStore::Error) { queue.purge }
           queue.state.paused?.should be_true
           queue.paused_reason.should eq "store_error"
@@ -1330,8 +1328,7 @@ describe LavinMQ::AMQP::Queue do
 
         queue.message_count.should eq 0
         queue.@msg_store.@segments.each_key do |seg|
-          acks = queue.@msg_store.@acks[seg]
-          (acks.size // sizeof(UInt32)).should eq queue.@msg_store.@segment_msg_count[seg]
+          queue.@msg_store.ack_count_for_segment(seg).should eq queue.@msg_store.@segment_msg_count[seg]
         end
       end
     end

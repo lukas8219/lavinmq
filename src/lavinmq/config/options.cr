@@ -315,6 +315,15 @@ module LavinMQ
       @[IniOpt(section: "main")]
       property syncfs_threshold : Int32 = 64 # files
 
+      @[IniOpt(section: "main")]
+      property ack_wal_segment_size : Int32 = 4 * 1024**2 # bytes
+
+      @[IniOpt(section: "main")]
+      property ack_wal_checkpoint_bytes : Int32 = 8 * 1024**2 # bytes
+
+      @[IniOpt(section: "main")]
+      property ack_wal_flush_interval_ms : Int32 = 5 # milliseconds
+
       @[IniOpt(section: "mqtt")]
       property max_inflight_messages : UInt16 = UInt16::MAX # mqtt messages
 

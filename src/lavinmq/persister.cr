@@ -2,6 +2,7 @@ require "./config"
 require "./logger"
 require "./mfile"
 require "./filesystem"
+require "./ack_store"
 require "./clustering/replicator"
 require "./clustering/follower"
 require "sync/exclusive"
@@ -71,7 +72,8 @@ module LavinMQ
     end
 
     # An emptied segment, with its ack file, see #unlink_after_sync
-    record Unlink, segment : MFile, meta_path : String, acks : MFile?
+    record Unlink, segment : MFile, meta_path : String, acks : MFile?,
+      ack_store_id : UInt32 = 0_u32, seg_id : UInt32 = 0_u32
     # What a synced batch leaves for the unlink loop
     private record Synced, unlinks : Array(Unlink), waiters : Array(::Channel(Nil))
 
@@ -161,7 +163,9 @@ module LavinMQ
       end
     end
 
-    def initialize(@data_dir : String, @replicator : Clustering::Replicator? = nil)
+    getter ack_store : AckStore?
+
+    def initialize(@data_dir : String, @replicator : Clustering::Replicator? = nil, @ack_store : AckStore? = nil)
       @data_dir_fd = LibC.open(data_dir.check_no_null_byte, LibC::O_RDONLY)
       raise IO::Error.from_errno("Failed to open #{data_dir}") if @data_dir_fd < 0
       # Run on a dedicated thread so the blocking syscalls only stall this
@@ -234,18 +238,21 @@ module LavinMQ
       rescue ::Channel::ClosedError
         # The loop has exited (shutdown), and its final drain may have run
         # before our waiter was added. Its fd may be closed by now.
+        @ack_store.try &.flush_sync
         File.open(@data_dir) { |dir| FileSystem.syncfs(dir.fd) } if Config.instance.sync?
         return
       end
       waiter.receive?
+      @ack_store.try &.flush_sync
     end
 
     # Unlinks an emptied segment and its ack file once everything marked
     # dirty so far is durable, here and on the in-sync followers, without
     # blocking the caller. The caller must have dropped its references to
     # the files, a delivery can still hold a lease on the mapping.
-    def unlink_after_sync(segment : MFile, meta_path : String, acks : MFile?) : Nil
-      unlink = Unlink.new(segment, meta_path, acks)
+    def unlink_after_sync(segment : MFile, meta_path : String, acks : MFile?,
+                          ack_store_id : UInt32 = 0_u32, seg_id : UInt32 = 0_u32) : Nil
+      unlink = Unlink.new(segment, meta_path, acks, ack_store_id, seg_id)
       # Counted under the lock, so a #flush_unlinks that sees it queues its
       # waiter behind the unlink
       @pending.lock do |batch|
@@ -325,6 +332,9 @@ module LavinMQ
       # its acks, whose messages would come back
       delete_file(unlink.segment, unlink.meta_path)
       unlink.acks.try { |acks| delete_file(acks) }
+      if unlink.ack_store_id != 0_u32
+        @ack_store.try &.record_segment_unlinked(unlink.ack_store_id, unlink.seg_id)
+      end
     rescue ex
       Log.error(exception: ex) { "Failed to unlink #{unlink.segment.path}" }
     ensure
@@ -379,6 +389,7 @@ module LavinMQ
                (@unmarked_writes && batch.after_sync?) ||
                batch.files.size + batch.paths.size + dirs.size > Config.instance.syncfs_threshold
       paths = batch.files.map(&.path).concat(batch.paths).concat(dirs) unless syncfs
+      @ack_store.try &.flush_sync unless batch.waiters.empty?
       replicator = @replicator
       if replicator
         # Requested before our own sync so the followers persist and ack

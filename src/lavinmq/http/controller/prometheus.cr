@@ -593,6 +593,39 @@ module LavinMQ
                       type:  "gauge",
                       help:  "Number of MFile memory-mapped files"})
         persister_metrics(writer)
+        ack_store_metrics(writer)
+      end
+
+      private def ack_store_metrics(writer)
+        store = @server.ack_store
+        writer.write({name:  "ack_store_bytes_written_total",
+                      value: store.bytes_written_total,
+                      type:  "counter",
+                      help:  "Total bytes written sequentially to the AckStore WAL"})
+        writer.write({name:  "ack_store_flushes_total",
+                      value: store.flushes_total,
+                      type:  "counter",
+                      help:  "Total fdatasync group commit flushes on the AckStore WAL"})
+        writer.write({name:  "ack_store_reused_tail_pages_total",
+                      value: store.reused_tail_pages_total,
+                      type:  "counter",
+                      help:  "Total 4KB AckStore WAL tail-page overwrites reclaiming sub-page space"})
+        writer.write({name:  "ack_store_checkpoints_total",
+                      value: store.checkpoints_total,
+                      type:  "counter",
+                      help:  "Total consolidated AckStore snapshot checkpoints completed"})
+        writer.write({name:  "ack_store_snapshot_bytes",
+                      value: store.snapshot_bytes,
+                      type:  "gauge",
+                      help:  "Size in bytes of the latest consolidated ack_snapshot.bin"})
+        writer.write({name:  "ack_store_active_segments",
+                      value: store.active_segments,
+                      type:  "gauge",
+                      help:  "Current number of AckStore WAL segment files"})
+        writer.write({name:  "ack_store_unflushed_ops",
+                      value: store.unflushed_ops,
+                      type:  "gauge",
+                      help:  "Number of in-memory ack ops not yet fdatasynced to AckStore WAL"})
       end
 
       private def persister_metrics(writer)

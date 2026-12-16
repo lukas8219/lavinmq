@@ -3,6 +3,7 @@ require "./amqp"
 require "./rough_time"
 require "../stdlib/*"
 require "./persister"
+require "./ack_store"
 require "./vhost_store"
 require "./auth/user_store"
 require "./exchange"
@@ -19,7 +20,7 @@ module LavinMQ
   class Server
     PROCESS_START = Time.instant
 
-    getter vhosts, users, data_dir, parameters, authenticator
+    getter vhosts, users, data_dir, parameters, authenticator, ack_store
     include ParameterTarget
 
     @closed = BoolChannel.new(false)
@@ -48,7 +49,8 @@ module LavinMQ
       @data_dir = @config.data_dir
       FileSystem.mkdir_p @data_dir
       Schema.verify(@data_dir, @replicator)
-      @persister = Persister.new(@data_dir, @replicator)
+      @ack_store = AckStore.new(@data_dir, @replicator)
+      @persister = Persister.new(@data_dir, @replicator, @ack_store)
       @users = Auth::UserStore.new(@data_dir, @replicator)
       @vhosts = VHostStore.new(@data_dir, @users, @replicator, @persister)
       @parameters = ParameterStore(Parameter).new(@data_dir, "parameters.json", @replicator)
@@ -79,6 +81,7 @@ module LavinMQ
       close_log_exchange
       @persister.close
       @vhosts.close
+      @ack_store.close
       @replicator.try &.clear
       @authenticator.try &.cleanup
       Fiber.yield
@@ -121,6 +124,7 @@ module LavinMQ
       @persister.close
       Log.debug { "Closing vhosts" }
       @vhosts.close
+      @ack_store.close
     end
 
     private def close_log_exchange

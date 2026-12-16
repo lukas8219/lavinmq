@@ -6,6 +6,10 @@ module LavinMQ
     # the session owes a resuming client. The ids live here so that a message
     # leaving the store takes its id with it, whichever path removed it.
     class SessionMessageStore < LavinMQ::MessageStore
+      protected def use_ack_store? : Bool
+        false
+      end
+
       @packet_ids = Hash(SegmentPosition, UInt16).new
 
       def remember_packet_id(sp : SegmentPosition, packet_id : UInt16) : Nil
