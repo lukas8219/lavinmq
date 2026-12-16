@@ -6,7 +6,7 @@ require "./schema"
 require "./ack_store"
 
 module LavinMQ
-  # Short-lived, fixed-size 2-slot write-only confirm ring buffer for small
+  # Short-lived, fixed-size 3-slot write-only confirm ring buffer for small
   # (< confirm_journal_max_bytes) and fanout confirmed publishes.
   #
   # Preserves LavinMQ's strict per-queue storage isolation:
@@ -16,13 +16,15 @@ module LavinMQ
   # - Large single-queue payloads (>= confirm_journal_max_bytes) bypass the
   #   journal directly to per-queue Two-Pass Sync.
   # - Stalled queues never block slot rotation: a background Slot Flusher runs
-  #   Two-Pass sync_file_range + fdatasync on each rotated slot's dirty segments
-  #   and advances `ring.meta`, allowing the slot to be overwritten immediately.
+  #   Two-Pass sync_file_range + fdatasync (or collateral-free syncfs above
+  #   syncfs_threshold) on each rotated slot's dirty segments and advances
+  #   `ring.meta`, allowing the slot to be overwritten without stalling drains.
   class ConfirmJournal
     Log = LavinMQ::Log.for "confirm_journal"
 
     DIR_NAME   = "confirm_journal"
-    RING_FILES = {"ring.0.log", "ring.1.log"}
+    NUM_SLOTS  = 3
+    RING_FILES = {"ring.0.log", "ring.1.log", "ring.2.log"}
     META_FILE  = "ring.meta"
     DIRS_FILE  = "dirs.log"
 
@@ -71,21 +73,22 @@ module LavinMQ
     @swapped_files = Set(MFile).new
 
     @flush_lock = Mutex.new(:unchecked)
-    @ring_fds : StaticArray(Int32, 2) = StaticArray[-1, -1]
+    @ring_fds : StaticArray(Int32, 3) = StaticArray[-1, -1, -1]
     @active_slot : Int32 = 0
     @active_epoch : UInt64 = 1_u64
     @active_offset : Int64 = 0_i64
     @active_page_seq : UInt32 = 0_u32
     @tail_buf = Bytes.new(PAGE_SIZE, 0_u8)
+    @frame_buf = Bytes.new(65_536, 0_u8)
     @tail_payload_len : Int32 = 0
     @active_opened_at : Time::Instant = Time.instant
     @active_dirty_files = Set(MFile).new
 
     @slot_state_lock = Mutex.new(:unchecked)
-    @slot_busy : StaticArray(Bool, 2) = StaticArray[false, false]
-    @slot_waiters = StaticArray(::Channel(Nil)?, 2).new(nil)
+    @slot_busy : StaticArray(Bool, 3) = StaticArray[false, false, false]
+    @slot_waiters = StaticArray(::Channel(Nil)?, 3).new(nil)
 
-    @flusher_ch = ::Channel(FlushTask).new(4)
+    @flusher_ch = ::Channel(FlushTask).new(NUM_SLOTS + 2)
     @flusher_done_ch = ::Channel(Nil).new(1)
     @timer_stop_ch = ::Channel(Nil).new(1)
     @timer_done_ch = ::Channel(Nil).new(1)
@@ -192,8 +195,7 @@ module LavinMQ
         flush_staged_locked
         rotate_active_slot_locked if @active_offset > 0_i64 || @tail_payload_len > 0
       end
-      wait_slot_idle(0)
-      wait_slot_idle(1)
+      NUM_SLOTS.times { |i| wait_slot_idle(i) }
     end
 
     def close : Nil
@@ -239,7 +241,7 @@ module LavinMQ
       return if @ring_fds[0] >= 0
       FileSystem.mkdir_p(@journal_dir)
       seg_size = ring_segment_size
-      2.times do |i|
+      NUM_SLOTS.times do |i|
         path = File.join(@journal_dir, RING_FILES[i])
         fd = open_ring_fd(path, seg_size)
         @ring_fds[i] = fd
@@ -257,7 +259,7 @@ module LavinMQ
       raise IO::Error.from_os_error("open(#{path})", errno) if fd < 0
       begin
         if !existed || file_fd_size(fd) < seg_size
-          FileSystem.preallocate(fd, seg_size, keep_size: false)
+          FileSystem.prezero_file(fd, seg_size)
           FileSystem.fsync_fd(fd) if Config.instance.sync?
         end
         fd
@@ -392,13 +394,23 @@ module LavinMQ
       @tail_buf.fill(0_u8)
     end
 
+    private def ensure_frame_buf(min_size : Int32) : Bytes
+      if @frame_buf.size < min_size
+        new_size = (((min_size + PAGE_SIZE - 1) // PAGE_SIZE) * PAGE_SIZE)
+        @frame_buf = Bytes.new(new_size, 0_u8)
+      end
+      @frame_buf
+    end
+
     private def write_full_aligned_frame_locked(fd : Int32, payload : Bytes) : Nil
       @active_opened_at = Time.instant if @active_offset == 0_i64
       frame_len = aligned_frame_bytes(payload.size).to_i
-      buf = Bytes.new(frame_len, 0_u8)
+      buf = ensure_frame_buf(frame_len)
       payload.copy_to(buf[HEADER_SIZE, payload.size])
+      trailing = frame_len - (HEADER_SIZE + payload.size)
+      buf[HEADER_SIZE + payload.size, trailing].fill(0_u8) if trailing > 0
       encode_frame_header(buf, @active_epoch, @active_page_seq, payload.size)
-      FileSystem.pwrite_full(fd, buf, @active_offset)
+      FileSystem.pwrite_full(fd, buf[0, frame_len], @active_offset)
       @active_offset &+= frame_len.to_i64
       @active_page_seq &+= 1_u32
       @bytes_written_total.add(frame_len.to_u64, :relaxed)
@@ -426,7 +438,7 @@ module LavinMQ
       @tail_payload_len = 0
       @tail_buf.fill(0_u8)
 
-      next_slot = 1 - old_slot
+      next_slot = (old_slot + 1) % NUM_SLOTS
       wait_slot_idle(next_slot)
 
       @slot_state_lock.synchronize { @slot_busy[old_slot] = true }
@@ -438,6 +450,10 @@ module LavinMQ
       @active_page_seq = 0_u32
       @active_opened_at = Time.instant
       @rotations_total.add(1_u64, :relaxed)
+    end
+
+    private def slot_busy?(slot : Int32) : Bool
+      @slot_state_lock.synchronize { @slot_busy[slot] }
     end
 
     private def wait_slot_idle(slot : Int32) : Nil
@@ -460,9 +476,10 @@ module LavinMQ
           next unless active?
           @flush_lock.synchronize do
             next if @closed.get(:acquire)
-            flush_staged_locked
+            next_slot = (@active_slot + 1) % NUM_SLOTS
             if (@active_offset > 0_i64 || @tail_payload_len > 0) &&
-               (Time.instant - @active_opened_at >= flush_interval)
+               (Time.instant - @active_opened_at >= flush_interval) &&
+               !slot_busy?(next_slot)
               rotate_active_slot_locked
             end
           end
@@ -485,7 +502,13 @@ module LavinMQ
 
     private def flush_slot_task(task : FlushTask) : Nil
       if Config.instance.sync? && !task.files.empty?
-        sync_dirty_mfiles_two_pass(task.files)
+        threshold = Config.instance.syncfs_threshold
+        if threshold > 0 && task.files.size > threshold
+          task.files.each &.take_created!
+          File.open(@data_dir) { |dir| FileSystem.syncfs(dir.fd) }
+        else
+          sync_dirty_mfiles_two_pass(task.files)
+        end
       end
       write_ring_meta(task.epoch) if Config.instance.sync? || File.exists?(@journal_dir)
     ensure

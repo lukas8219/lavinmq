@@ -36,6 +36,11 @@ module LavinMQ
       @running = true
       @last_recv_frame = RoughTime.instant
       @last_sent_frame = RoughTime.instant
+      @confirm_lock = Mutex.new(:unchecked)
+      @pending_confirms = Hash(AMQP::Channel, UInt64).new
+      @confirm_batch = Array(Tuple(AMQP::Channel, UInt64)).new
+      @confirm_wakeup = ::Channel(Bool).new(1)
+      @confirm_writer_started = Atomic(Bool).new(false)
       rate_stats({"send_oct", "recv_oct"})
       Log = LavinMQ::Log.for "amqp.client"
 
@@ -321,6 +326,80 @@ module LavinMQ
         false
       end
 
+      def ensure_confirm_writer_started : Nil
+        return if @confirm_writer_started.swap(true, :acquire_release)
+        spawn(name: "AMQP::Client#confirm_writer") { confirm_writer_loop }
+      end
+
+      def enqueue_confirm_ack(channel : AMQP::Channel, msgid : UInt64) : Nil
+        return if closed?
+        @confirm_lock.synchronize do
+          prev = @pending_confirms[channel]?
+          @pending_confirms[channel] = prev && prev > msgid ? prev : msgid
+        end
+        @confirm_wakeup.try_send(true)
+      rescue ::Channel::ClosedError
+      end
+
+      def clear_pending_confirm(channel : AMQP::Channel) : Nil
+        @confirm_lock.synchronize { @pending_confirms.delete(channel) }
+      end
+
+      private def confirm_writer_loop : Nil
+        while @confirm_wakeup.receive?
+          loop do
+            @confirm_lock.synchronize do
+              @confirm_batch.clear
+              @pending_confirms.each { |ch, msgid| @confirm_batch << {ch, msgid} }
+              @pending_confirms.clear
+            end
+            if @confirm_batch.empty? || closed?
+              @confirm_batch.clear
+              break
+            end
+            flush_confirm_batch(@confirm_batch)
+            @confirm_batch.clear
+          end
+        end
+      end
+
+      private def flush_confirm_batch(batch : Array(Tuple(AMQP::Channel, UInt64))) : Nil
+        return if closed?
+        sent_bytes = 0_u64
+        wrote_any = false
+        @write_lock.synchronize do
+          s = @socket
+          websocket = s.is_a? WebSocketIO
+          batch.each do |ch, msgid|
+            next unless ch.running?
+            ch.record_confirm_ack
+            frame = AMQP::Frame::Basic::Ack.new(ch.id, msgid, true)
+            {% unless flag?(:release) %}
+              @log.trace { "Send #{frame.inspect}" }
+            {% end %}
+            s.write_bytes frame, IO::ByteFormat::NetworkEndian
+            s.flush if websocket
+            sent_bytes &+= 8_u64 + frame.bytesize
+            wrote_any = true
+          end
+          s.flush if wrote_any && !websocket
+        end
+        if wrote_any
+          @last_sent_frame = RoughTime.instant
+          @send_oct_count.add(sent_bytes, :relaxed)
+          @vhost.add_send_bytes(sent_bytes)
+        end
+      rescue ex : IO::Error | OpenSSL::SSL::Error
+        @log.debug { "Lost connection, while sending (#{ex.inspect})" } unless closed?
+        close_socket
+      rescue ex : IO::TimeoutError
+        @log.info { "Timeout while sending (#{ex.inspect})" }
+        close_socket
+      rescue ex
+        @log.error { "Unexpected error, while sending: #{ex.inspect_with_backtrace}" }
+        send_internal_error(ex.message)
+      end
+
       def connection_details
         {
           peer_host: @connection_info.remote_address.address,
@@ -562,6 +641,8 @@ module LavinMQ
 
       private def cleanup
         @running = false
+        @confirm_wakeup.close
+        @confirm_lock.synchronize { @pending_confirms.clear }
         close_channels
         # Iterate a snapshot because Queue#close deletes exclusive queues,
         # which calls back into #exclusive_queue_deleted.
@@ -582,6 +663,7 @@ module LavinMQ
       # abandoned anyway.
       private def close_socket
         @running = false
+        @confirm_wakeup.close
         socket = @socket
         socket.shutdown_read_write if socket.responds_to?(:shutdown_read_write)
         @write_lock.synchronize do

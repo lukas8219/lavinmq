@@ -107,6 +107,7 @@ module LavinMQ
     @synced_added = ::Channel(Bool).new(1)
     @data_dir_fd : Int32 = -1
     @publish_confirm_requested = ::Channel(Bool).new(1)
+    @last_batch_acks = 0
     # Acks, dirty files and sync waiters share one lock, so a drain swaps out
     # every file marked before the acks it confirms
     @pending = Sync::Exclusive(Batch).new(Batch.new, :unchecked)
@@ -367,6 +368,14 @@ module LavinMQ
         # While syncing, new requests accumulate in @pending and are flushed
         # by the next iteration — batching emerges without any delay.
         @publish_confirm_requested.receive
+        if (linger_us = Config.instance.confirm_linger_us) > 0 && @last_batch_acks >= 2
+          should_linger = @pending.lock do |b|
+            threshold = Config.instance.syncfs_threshold
+            b.waiters.empty? && !b.acks.empty? && !b.syncfs? &&
+              (threshold <= 0 || b.files.size + b.paths.size < threshold)
+          end
+          sleep(linger_us.microseconds) if should_linger
+        end
         drain
       end
     rescue ::Channel::ClosedError
@@ -387,7 +396,10 @@ module LavinMQ
           current
         end
       end
-      return unless batch
+      unless batch
+        @last_batch_acks = 0
+        return
+      end
 
       # Clear the flags before syncing: a write after this re-registers the
       # file for the next drain, instead of being missed by this one
@@ -454,15 +466,17 @@ module LavinMQ
       # stays unreachable the leader's lease expires and the process exits.
       replicator.try &.wait_for_followers
 
+      batch.acks.each do |target, id|
+        target.enqueue_confirm_ack(id)
+      end
+      @last_batch_acks = batch.acks.size
+
       if batch.after_sync?
         @synced.lock &.push(Synced.new(batch.unlinks, batch.unlink_waiters))
         begin
           @synced_added.try_send true
         rescue ::Channel::ClosedError
         end
-      end
-      batch.acks.each do |target, id|
-        target.enqueue_confirm_ack(id)
       end
       batch.waiters.each &.close
     end

@@ -56,6 +56,17 @@ module LavinMQ
       end
     end
 
+    def self.prezero_file(fd : Int32, size : Int64) : Nil
+      return if size <= 0
+      chunk = Bytes.new(65_536, 0_u8)
+      offset = 0_i64
+      while offset < size
+        n = Math.min(chunk.size.to_i64, size - offset).to_i
+        pwrite_full(fd, chunk[0, n], offset)
+        offset &+= n.to_i64
+      end
+    end
+
     def self.preallocate(fd : Int32, size : Int64, keep_size : Bool = false) : Nil
       {% if flag?(:linux) %}
         mode = keep_size ? LibC::FALLOC_FL_KEEP_SIZE : 0

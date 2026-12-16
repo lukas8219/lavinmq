@@ -312,7 +312,10 @@ module LavinMQ
 
       # Threshold of dirty files after which syncfs is used instead of per-file fdatasync (0 disables syncfs fallback)
       @[IniOpt(section: "main")]
-      property syncfs_threshold : Int32 = 0 # files
+      property syncfs_threshold : Int32 = 32 # files
+
+      @[IniOpt(section: "main")]
+      property confirm_linger_us : Int32 = 0 # microseconds (0 disables adaptive micro-linger)
 
       @[IniOpt(section: "main")]
       property ack_wal_segment_size : Int32 = 4 * 1024**2 # bytes
@@ -323,7 +326,7 @@ module LavinMQ
       @[IniOpt(section: "main")]
       property ack_wal_flush_interval_ms : Int32 = 5 # milliseconds
 
-      @[CliOpt("", "--confirm-journal=BOOL", "Enable ephemeral 2-slot ring ConfirmJournal for small/fanout confirmed publishes", section: "options")]
+      @[CliOpt("", "--confirm-journal=BOOL", "Enable ephemeral 3-slot ring ConfirmJournal for small/fanout confirmed publishes", section: "options")]
       @[IniOpt(section: "main", reloadable: false)]
       property? confirm_journal : Bool = false
 

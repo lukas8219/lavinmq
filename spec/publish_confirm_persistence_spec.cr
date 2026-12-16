@@ -154,4 +154,41 @@ describe "Publish Confirm Persistence" do
       end
     end
   end
+
+  it "coalesces confirms across multiple channels on one connection cleanly and handles channel close" do
+    with_amqp_server do |s|
+      conn = AMQP::Client.new(port: amqp_port(s), tcp: AMQP::Client::TCPConfig.new(nodelay: true)).connect
+      begin
+        channels = Array.new(8) do |i|
+          ch = conn.channel
+          ch.confirm_select
+          ch.queue("coalesce_q_#{i}")
+          ch
+        end
+
+        done = Channel(Exception?).new(8)
+        channels.each_with_index do |ch, i|
+          spawn do
+            20.times do |j|
+              ch.basic_publish("msg-#{i}-#{j}", "", "coalesce_q_#{i}")
+              ch.close if i == 3 && j == 10
+            end
+            ch.wait_for_confirms unless i == 3
+            done.send(nil)
+          rescue ex
+            # Channel 3 closes mid-flight; ignore closed channel errors for it
+            done.send(i == 3 ? nil : ex)
+          end
+        end
+
+        8.times { done.receive.try { |ex| raise ex } }
+        7.times do |k|
+          idx = k >= 3 ? k + 1 : k
+          s.vhosts["/"].queue("coalesce_q_#{idx}").message_count.should eq 20
+        end
+      ensure
+        conn.close(no_wait: false)
+      end
+    end
+  end
 end

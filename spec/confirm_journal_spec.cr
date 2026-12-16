@@ -225,7 +225,7 @@ describe LavinMQ::ConfirmJournal do
     end
   end
 
-  it "rotates bounded 2-slot ring without stalled consumers blocking reclamation" do
+  it "rotates bounded 3-slot ring without stalled consumers blocking reclamation" do
     ring_seg_size = 65_536
     cfg = confirm_journal_config(LavinMQ::Config.instance.data_dir,
       ring_seg_size: ring_seg_size, flush_interval_ms: 200)
@@ -238,19 +238,47 @@ describe LavinMQ::ConfirmJournal do
 
         20.times { |i| stalled.publish_confirm("stalled-#{i}-#{"s" * 280}") }
 
-        # Consume active-q continuously while driving 200 x 2 KB confirmed publishes (> 400 KB)
+        # Consume active-q continuously while driving 320 x 2 KB confirmed publishes (> 640 KB across 3 slots)
         ch.basic_consume(active.name, no_ack: false, block: false, &.ack)
         payload = "A" * 2048
-        10.times do
+        16.times do
           20.times do
             ch.basic_publish(payload, "", active.name, props: props)
           end
           cj_wait_confirms(ch)
         end
 
-        s.confirm_journal.rotations_total.should be >= 2_u64
-        confirm_journal_dir_bytes(cfg.data_dir).should be <= (2 * ring_seg_size + 65_536).to_i64
+        s.confirm_journal.rotations_total.should be >= 3_u64
+        File.exists?(File.join(cfg.data_dir, "confirm_journal", "ring.2.log")).should be_true
+        confirm_journal_dir_bytes(cfg.data_dir).should be <= (3 * ring_seg_size + 65_536).to_i64
         stalled.message_count.should eq 20
+      end
+    end
+  end
+
+  it "checkpoints rotated slot via syncfs when dirty segment count exceeds syncfs_threshold" do
+    ring_seg_size = 65_536
+    cfg = confirm_journal_config(LavinMQ::Config.instance.data_dir,
+      ring_seg_size: ring_seg_size, flush_interval_ms: 150)
+    cfg.syncfs_threshold = 4
+    with_amqp_server(config: cfg) do |s|
+      with_channel(s) do |ch|
+        ch.confirm_select
+        ex = ch.exchange("cj-syncfs-fanout", type: "fanout", durable: true)
+        12.times do |i|
+          q = ch.queue("cj-syncfs-q-#{i}", durable: true)
+          q.bind(ex.name, "")
+        end
+        props = AMQ::Protocol::Properties.new(delivery_mode: 2_u8)
+        4.times do |i|
+          ch.basic_publish("slot-syncfs-#{i}-#{"z" * 180}", ex.name, "", props: props)
+        end
+        cj_wait_confirms(ch)
+        s.confirm_journal.flush_all_slots_sync
+      end
+      restart_server(s)
+      12.times do |i|
+        s.vhosts["/"].queue("cj-syncfs-q-#{i}").message_count.should eq 4
       end
     end
   end
