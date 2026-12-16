@@ -513,6 +513,7 @@ module LavinMQ
       # Segments the deleted queue emptied can still be about to be unlinked,
       # by their paths
       @vhost.persister.flush_unlinks(dir)
+      @vhost.persister.ack_wal.try &.tombstone_path(dir)
       FileUtils.rm_rf dir
     end
 

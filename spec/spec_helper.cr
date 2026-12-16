@@ -85,7 +85,8 @@ class LavinMQ::Server
     stop
     Dir.mkdir_p @data_dir
     LavinMQ::Schema.verify(@data_dir, @replicator)
-    @persister = LavinMQ::Persister.new(@data_dir)
+    @ack_wal = LavinMQ::AckWAL.new(@data_dir, @replicator)
+    @persister = LavinMQ::Persister.new(@data_dir, @replicator, @ack_wal)
     @users = LavinMQ::Auth::UserStore.new(@data_dir, @replicator)
     @authenticator = LavinMQ::Auth::Chain.create(@config, @users)
     @vhosts = LavinMQ::VHostStore.new(@data_dir, @users, @replicator, @persister)

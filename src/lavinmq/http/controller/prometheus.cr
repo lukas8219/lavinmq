@@ -593,6 +593,35 @@ module LavinMQ
                       type:  "gauge",
                       help:  "Number of MFile memory-mapped files"})
         persister_metrics(writer)
+        ack_wal_metrics(writer)
+      end
+
+      private def ack_wal_metrics(writer)
+        wal = @server.ack_wal
+        writer.write({name:  "ack_wal_bytes_written_total",
+                      value: wal.bytes_written_total,
+                      type:  "counter",
+                      help:  "Total bytes written sequentially to the Shared Ack WAL"})
+        writer.write({name:  "ack_wal_flushes_total",
+                      value: wal.flushes_total,
+                      type:  "counter",
+                      help:  "Total fdatasync group commit flushes on the Shared Ack WAL"})
+        writer.write({name:  "ack_wal_reused_tail_pages_total",
+                      value: wal.reused_tail_pages_total,
+                      type:  "counter",
+                      help:  "Total 4KB WAL tail-page overwrites reclaiming sub-page space"})
+        writer.write({name:  "ack_wal_checkpoints_total",
+                      value: wal.checkpoints_total,
+                      type:  "counter",
+                      help:  "Total lazy Ack WAL checkpoints completed"})
+        writer.write({name:  "ack_wal_active_segments",
+                      value: wal.active_segments,
+                      type:  "gauge",
+                      help:  "Current number of Ack WAL segment files"})
+        writer.write({name:  "ack_wal_unflushed_ops",
+                      value: wal.unflushed_ops,
+                      type:  "gauge",
+                      help:  "Number of in-memory ack ops not yet fdatasynced to WAL"})
       end
 
       private def persister_metrics(writer)

@@ -25,6 +25,9 @@ module LavinMQ
     @segments = Hash(UInt32, MFile).new
     @deleted = Hash(UInt32, Array(UInt32)).new
     @segment_msg_count = Hash(UInt32, UInt32).new(0u32)
+    @acked_counts = Hash(UInt32, UInt32).new(0u32)
+    @ack_wal : AckWAL? = nil
+    @ack_store_id : UInt32 = 0_u32
     @requeued : RequeuedStore = PublishOrderedRequeuedStore.new
     @closed = false
     # Set when data can't be read, at load or later. Nothing is read from or
@@ -39,6 +42,18 @@ module LavinMQ
     getter size = 0u32
     getter empty = BoolChannel.new(true)
 
+    protected def use_ack_wal? : Bool
+      @durable && !@persister.try(&.ack_wal).nil?
+    end
+
+    def ack_count_for_segment(seg : UInt32) : UInt32
+      if @ack_wal
+        @acked_counts[seg]
+      else
+        @acks[seg]?.try { |f| (f.size // sizeof(UInt32)).to_u32 } || 0_u32
+      end
+    end
+
     def initialize(@msg_dir : String, replicator : Clustering::Replicator?, durable : Bool = true,
                    metadata : ::Log::Metadata = ::Log::Metadata.empty, persister : Persister? = nil)
       @log = Logger.new(Log, metadata)
@@ -47,6 +62,12 @@ module LavinMQ
       # replicated by reading from disk. Skip replication entirely for them.
       @replicator = durable ? replicator : nil
       @persister = durable ? persister : nil
+      @ack_wal = use_ack_wal? ? @persister.try(&.ack_wal) : nil
+      @ack_store_id = if ack_wal = @ack_wal
+                        ack_wal.register_store(@msg_dir)
+                      else
+                        0_u32
+                      end
       @acks = Hash(UInt32, MFile).new { |acks, seg| acks[seg] = open_ack_file(seg) }
       # Another instance can have emptied segments in the same directory,
       # e.g. the store of a deleted queue that is declared again
@@ -280,22 +301,32 @@ module LavinMQ
       segment = @segments[sp.segment]? || return
       afile = nil
       begin
-        # The first ack of a segment opens its ack file, which can fail too
-        afile = @acks[sp.segment]
-        ack_offset = afile.size.to_i64
-        afile.write_bytes sp.position
-        @replicator.try &.append_value(afile.path, sp.position, ack_offset)
+        if ack_wal = @ack_wal
+          {% unless flag?(:release) %}
+            raise IO::Error.new("Injected AckWAL error") if ack_wal.fail_writes_for_spec
+          {% end %}
+          ack_wal.record_ack(@ack_store_id, sp.segment, sp.position)
+          ack_wal.flush_sync if @replicator
+          ack_count = (@acked_counts[sp.segment] += 1_u32)
+        else
+          # The first ack of a segment opens its ack file, which can fail too
+          afile = @acks[sp.segment]
+          ack_offset = afile.size.to_i64
+          afile.write_bytes sp.position
+          @replicator.try &.append_value(afile.path, sp.position, ack_offset)
+          ack_count = (afile.size // sizeof(UInt32)).to_u32
+        end
 
         # if all msgs in a segment are deleted then delete the segment
         return if sp.segment == @wfile_id # don't try to delete a segment we still write to
-        ack_count = afile.size // sizeof(UInt32)
         msg_count = @segment_msg_count[sp.segment]
-        if ack_count == msg_count
+        if ack_count >= msg_count
           @log.debug { "Deleting segment #{sp.segment} (delete sp): #{state_snapshot}" }
           select_next_read_segment if sp.segment == @rfile_id
           unlink_segment(sp.segment)
           @segment_msg_count.delete(sp.segment)
           @deleted.delete(sp.segment)
+          @acked_counts.delete(sp.segment)
         end
       rescue ex
         raise Error.new(afile || segment, cause: ex)
@@ -350,12 +381,13 @@ module LavinMQ
           # more than @size holds: which msgs are ready is the subclass's to
           # decide, and a purge must not underflow the counter here, outside
           # the rescue below.
-          acked = @acks[seg_id]?.try { |f| (f.size // sizeof(UInt32)).to_u32 } || 0u32
+          acked = ack_count_for_segment(seg_id)
           ready = acked < msg_count ? msg_count - acked : 0u32
           @size -= Math.min(ready, @size)
         end
-        unlink_files(file, @acks.delete(seg_id))
+        unlink_files(file, @acks.delete(seg_id), seg_id)
         @deleted.delete(seg_id)
+        @acked_counts.delete(seg_id)
         true
       end
 
@@ -399,9 +431,15 @@ module LavinMQ
       # files have nothing left to recover. The messages moved out of them
       # are only in their destinations now, so those are synced soon.
       @persister.try &.drain_soon
+      @ack_wal.try &.record_store_deleted(@ack_store_id, @msg_dir)
+      @acked_counts.clear
       @segments.reject! { |_, f| delete_file(f, including_meta: true); true }
       @acks.reject! { |_, f| delete_file(f); true }
       FileUtils.rm_rf @msg_dir
+    end
+
+    private def ack_file_path(seg_id : UInt32) : String
+      File.join(@msg_dir, "acks.#{seg_id.to_s.rjust(10, '0')}")
     end
 
     # Messages moved out of a segment (dead-lettered, delayed, retried) can be
@@ -410,15 +448,23 @@ module LavinMQ
     # non-durable store has none, and no copy to wait for.
     private def unlink_segment(seg_id : UInt32) : Nil
       if segment = @segments.delete(seg_id)
-        unlink_files(segment, @acks.delete(seg_id))
+        unlink_files(segment, @acks.delete(seg_id), seg_id)
       elsif acks = @acks.delete(seg_id)
         delete_file(acks)
+      elsif @ack_wal
+        lazy = ack_file_path(seg_id)
+        File.delete?(lazy)
+        @replicator.try &.delete_file(lazy)
+        @ack_wal.try &.record_segment_unlinked(@ack_store_id, seg_id)
       end
+      @acked_counts.delete(seg_id)
     end
 
-    private def unlink_files(segment : MFile, acks : MFile?) : Nil
+    private def unlink_files(segment : MFile, acks : MFile?, seg_id : UInt32 = 0_u32) : Nil
       if persister = @persister
-        persister.unlink_after_sync(segment, meta_file_name(segment), acks)
+        lazy = @ack_wal && seg_id > 0_u32 ? ack_file_path(seg_id) : nil
+        persister.unlink_after_sync(segment, meta_file_name(segment), acks,
+          ack_store_id: @ack_store_id, seg_id: seg_id, lazy_ack_path: lazy)
       else
         # The segment first, see Persister#perform
         delete_file(segment, including_meta: true)
@@ -698,6 +744,8 @@ module LavinMQ
 
     private def load_acks_from_disk : Nil
       count = 0u32
+      ack_wal = @ack_wal
+      merged_by_seg = ack_wal ? Hash(UInt32, Set(UInt32)).new : nil
       Dir.each_child(@msg_dir) do |f|
         if f.starts_with?("tmp.acks.")
           stale = File.join(@msg_dir, f)
@@ -706,45 +754,71 @@ module LavinMQ
           next
         end
         next unless f.starts_with?("acks.")
-        seg = f[5, 10].to_u32
-        path = File.join(@msg_dir, f)
-
-        # The ack file is orphaned if there is no corresponding msg file
-        msgs_path = segment_path(seg)
-        unless File.exists?(msgs_path)
-          @log.warn { "Deleting orphaned ack file: #{path}" }
-          File.delete(path)
-          @replicator.try &.delete_file(path)
-          next
-        end
-
-        # We must replicate the files even if the store is closed
-        if @closed
-          @replicator.try &.register_file path
-        else
-          acked = Array(UInt32).new
-          File.open(path, "a+") do |file|
-            loop do
-              pos = UInt32.from_io(file, IO::ByteFormat::SystemEndian)
-              if pos.zero? # pos 0 doesn't exists (first valid is 4), must be a sparse file
-                file.truncate(file.pos - 4)
-                break
-              end
-              acked << pos
-            rescue IO::EOFError
-              break
-            end
-            @replicator.try &.register_file(file)
-          end
-          @acks[seg] = open_ack_file(seg)
-          @deleted[seg] = acked.sort! unless acked.empty?
-        end
+        load_disk_ack_file(f, merged_by_seg)
         count += 1
         Fiber.yield
       end
+
+      merge_wal_recovered_acks(ack_wal, merged_by_seg) if ack_wal && merged_by_seg && !@closed
       @log.debug { "Loaded #{count} ack files" }
     rescue File::NotFoundError
       # msg_dir does not exist, nothing to load
+    end
+
+    private def load_disk_ack_file(filename : String, merged_by_seg : Hash(UInt32, Set(UInt32))?) : Nil
+      seg = filename[5, 10].to_u32
+      path = File.join(@msg_dir, filename)
+      msgs_path = segment_path(seg)
+      unless File.exists?(msgs_path)
+        @log.warn { "Deleting orphaned ack file: #{path}" }
+        File.delete(path)
+        @replicator.try &.delete_file(path)
+        return
+      end
+
+      if @closed
+        @replicator.try &.register_file path
+      elsif merged_by_seg
+        set_target = (merged_by_seg[seg] ||= Set(UInt32).new)
+        read_ack_positions_from_file(path, set_target, open_mode: "r+")
+      else
+        acked = Array(UInt32).new
+        read_ack_positions_from_file(path, acked, open_mode: "a+")
+        @acks[seg] = open_ack_file(seg)
+        @deleted[seg] = acked.sort! unless acked.empty?
+      end
+    end
+
+    private def read_ack_positions_from_file(path : String, target, *, open_mode : String) : Nil
+      File.open(path, open_mode) do |file|
+        loop do
+          pos = UInt32.from_io(file, IO::ByteFormat::SystemEndian)
+          if pos.zero? # pos 0 doesn't exist (first valid is 4), must be a sparse file
+            file.truncate(file.pos - 4)
+            break
+          end
+          target << pos
+        rescue IO::EOFError
+          break
+        end
+        @replicator.try &.register_file(file)
+      end
+    end
+
+    private def merge_wal_recovered_acks(ack_wal : AckWAL, merged_by_seg : Hash(UInt32, Set(UInt32))) : Nil
+      if wal_acks = ack_wal.take_recovered_acks(@msg_dir)
+        wal_acks.each do |seg, positions|
+          next unless @segments.has_key?(seg)
+          set = (merged_by_seg[seg] ||= Set(UInt32).new(positions.size))
+          positions.each { |p| set << p }
+        end
+      end
+      merged_by_seg.each do |seg, set|
+        next if set.empty?
+        arr = set.to_a.sort!
+        @deleted[seg] = arr
+        @acked_counts[seg] = arr.size.to_u32
+      end
     end
 
     # A crash can leave a 0-byte segment, which can't be mapped without a capacity
@@ -937,14 +1011,24 @@ module LavinMQ
 
       if valid.empty?
         @deleted.delete(seg)
+        @acked_counts.delete(seg)
       else
         @deleted[seg] = valid
+        @acked_counts[seg] = valid.size.to_u32
       end
 
-      rewrite_ack_file(seg, valid)
+      if ack_wal = @ack_wal
+        ack_wal.record_prune_acks(@ack_store_id, seg, data_end)
+        final_path = ack_file_path(seg)
+        if File.exists?(final_path)
+          rewrite_ack_file(seg, valid, open_mfile: false)
+        end
+      else
+        rewrite_ack_file(seg, valid)
+      end
     end
 
-    private def rewrite_ack_file(seg : UInt32, positions : Array(UInt32)) : Nil
+    private def rewrite_ack_file(seg : UInt32, positions : Array(UInt32), *, open_mfile : Bool = true) : Nil
       return unless @durable
 
       basename = "acks.#{seg.to_s.rjust(10, '0')}"
@@ -966,7 +1050,7 @@ module LavinMQ
       # ReplaceAction captures the post-rename file size rather than the
       # capacity-sized file produced by open_ack_file's ftruncate.
       @replicator.try &.replace_file(final_path)
-      @acks[seg] = open_ack_file(seg)
+      @acks[seg] = open_ack_file(seg) if open_mfile
     end
 
     # Overridden by specs, like #read_metadata_file
@@ -1038,12 +1122,14 @@ module LavinMQ
       @segments.reject! do |seg, mfile|
         next if seg == current_seg # don't the delete the segment still being written to
 
-        if (acks = @acks[seg]?) && @segment_msg_count[seg] <= (acks.size // sizeof(UInt32))
+        has_acks = @ack_wal ? @acked_counts.has_key?(seg) : @acks.has_key?(seg)
+        if has_acks && @segment_msg_count[seg] <= ack_count_for_segment(seg)
           @log.debug { "Deleting unused segment #{seg}: #{state_snapshot}" }
           select_next_read_segment if seg == @rfile_id
           @segment_msg_count.delete seg
           @deleted.delete seg
-          unlink_files(mfile, @acks.delete(seg))
+          @acked_counts.delete seg
+          unlink_files(mfile, @acks.delete(seg), seg)
           true
         else
           false
