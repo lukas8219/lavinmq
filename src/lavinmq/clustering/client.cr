@@ -739,7 +739,8 @@ module LavinMQ
             end
             item = acks.try_receive? || break
           end
-          if syncfs || fsync_paths.size > @config.syncfs_threshold
+          threshold = @config.syncfs_threshold
+          if syncfs || (threshold > 0 && fsync_paths.size > threshold)
             # The syncfs covers them. Cleared before it, as #make_dirs can run
             # while it blocks.
             @created_dirs.clear
@@ -773,6 +774,9 @@ module LavinMQ
       private def fsync_to_disk(paths : Set(String)) : Nil
         return unless @config.sync?
         begin
+          {% if flag?(:linux) %}
+            paths.each { |path| sync_file_range_path(path) }
+          {% end %}
           paths.each { |path| fsync_path(path) }
         rescue ex : IO::Error | RuntimeError
           raise ex unless FileSystem.out_of_file_descriptors?(ex)
@@ -785,6 +789,25 @@ module LavinMQ
         Log.fatal(exception: ex) { "Failed to fsync: #{ex.message}" }
         exit 1
       end
+
+      {% if flag?(:linux) %}
+        private def sync_file_range_path(path : String) : Nil
+          fd, errno = Fiber.syscall do
+            {LibC.open(path.check_no_null_byte, LibC::O_RDONLY | LibC::O_CLOEXEC), Errno.value}
+          end
+          if fd < 0
+            return if errno == Errno::ENOENT || errno == Errno::EMFILE || errno == Errno::ENFILE
+            raise IO::Error.from_os_error("open(#{path})", errno)
+          end
+          begin
+            if LibC.fstat(fd, out st) == 0 && (st.st_mode & LibC::S_IFMT.to_u32) != LibC::S_IFDIR.to_u32
+              FileSystem.sync_file_range_write(fd)
+            end
+          ensure
+            LibC.close(fd)
+          end
+        end
+      {% end %}
 
       # A path deleted since it was requested needs no fsync
       private def fsync_path(path : String) : Nil

@@ -78,6 +78,17 @@ module LavinMQ
       raise IO::Error.from_os_error("ftruncate", errno) if ret != 0
     end
 
+    def self.sync_file_range_write(fd : Int32) : Nil
+      {% if flag?(:linux) %}
+        ret, errno = Fiber.syscall do
+          {LibC.sync_file_range(fd, 0, 0, LibC::SYNC_FILE_RANGE_WRITE), Errno.value}
+        end
+        if ret != 0 && errno != Errno::EINVAL && errno != Errno::ENOSYS && errno != Errno::ESPIPE
+          raise IO::Error.from_os_error("sync_file_range", errno)
+        end
+      {% end %}
+    end
+
     def self.fsync_dir(path : String) : Nil
       return unless Config.instance.sync?
       File.open(path, &.fsync)
