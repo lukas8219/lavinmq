@@ -7,6 +7,7 @@ module LavinMQ
     class Upstream
       @q_links = Hash(String, QueueLink).new
       @ex_links = Hash(String, ExchangeLink).new
+      @links_lock = Mutex.new
       @queue : String?
       @exchange : String?
       @expires : Int64?
@@ -20,8 +21,8 @@ module LavinMQ
                      @ack_mode = DEFAULT_ACK_MODE, @expires = DEFAULT_EXPIRES,
                      @max_hops = DEFAULT_MAX_HOPS, @msg_ttl = DEFAULT_MSG_TTL,
                      @prefetch = DEFAULT_PREFETCH, @reconnect_delay = DEFAULT_RECONNECT_DELAY,
-                     consumer_tag = nil)
-        @consumer_tag = "federation-link-#{@name}"
+                     consumer_tag : String? = nil)
+        @consumer_tag = consumer_tag.presence || "federation-link-#{@name}"
         @uri = URI.parse(raw_uri)
       end
 
@@ -54,6 +55,7 @@ module LavinMQ
       protected def clear_links
         @q_links = Hash(String, QueueLink).new
         @ex_links = Hash(String, ExchangeLink).new
+        @links_lock = Mutex.new
       end
 
       # delete x-federation-upstream exchange on upstream
@@ -70,35 +72,43 @@ module LavinMQ
       # keyed by name, so only a link that belongs to this very resource is
       # removed, not one of a replacement declared under the same name
       def unlink(federated_exchange : AMQP::Exchange) : ExchangeLink?
-        link = @ex_links[federated_exchange.name]? || return
-        return unless link.federated_ex.same?(federated_exchange)
-        @ex_links.delete(federated_exchange.name)
+        @links_lock.synchronize do
+          link = @ex_links[federated_exchange.name]? || return
+          return unless link.federated_ex.same?(federated_exchange)
+          @ex_links.delete(federated_exchange.name)
+        end
       end
 
       def unlink(federated_q : AMQP::Queue) : QueueLink?
-        link = @q_links[federated_q.name]? || return
-        return unless link.federated_q.same?(federated_q)
-        @q_links.delete(federated_q.name)
+        @links_lock.synchronize do
+          link = @q_links[federated_q.name]? || return
+          return unless link.federated_q.same?(federated_q)
+          @q_links.delete(federated_q.name)
+        end
       end
 
       # Removes all links from this upstream without stopping them
       def take_links : Array(Link)
-        links.tap do
+        @links_lock.synchronize do
+          taken = @q_links.values + @ex_links.values
           @ex_links.clear
           @q_links.clear
+          taken
         end
       end
 
       def exchange_bound(federated_exchange : AMQP::Exchange, binding : AMQP::BindingDetails)
-        @ex_links[federated_exchange.name]?.try &.bound(binding)
+        link = @links_lock.synchronize { @ex_links[federated_exchange.name]? }
+        link.try &.bound(binding)
       end
 
       def exchange_unbound(federated_exchange : AMQP::Exchange, binding : AMQP::BindingDetails)
-        @ex_links[federated_exchange.name]?.try &.unbound(binding)
+        link = @links_lock.synchronize { @ex_links[federated_exchange.name]? }
+        link.try &.unbound(binding)
       end
 
       def links : Array(Link)
-        @q_links.values + @ex_links.values
+        @links_lock.synchronize { @q_links.values + @ex_links.values }
       end
 
       # declare queue on upstream
@@ -110,14 +120,19 @@ module LavinMQ
       # add bindings from upstream exchange to x-federation-upstream exchange
       # keep downstream exchange bindings reflected on x-federation-upstream exchange
       def link(federated_exchange : AMQP::Exchange) : ExchangeLink
-        if link = @ex_links[federated_exchange.name]?
-          return link
+        created = false
+        link = @links_lock.synchronize do
+          if existing = @ex_links[federated_exchange.name]?
+            next existing
+          end
+          upstream_exchange = upstream_exchange_name(federated_exchange)
+          upstream_q = upstream_queue_name(federated_exchange)
+          new_link = ExchangeLink.new(self, federated_exchange, upstream_q, upstream_exchange)
+          @ex_links[federated_exchange.name] = new_link
+          created = true
+          new_link
         end
-        upstream_exchange = upstream_exchange_name(federated_exchange)
-        upstream_q = upstream_queue_name(federated_exchange)
-        link = ExchangeLink.new(self, federated_exchange, upstream_q, upstream_exchange)
-        @ex_links[federated_exchange.name] = link
-        link.run
+        link.run if created
         link
       end
 
@@ -125,16 +140,21 @@ module LavinMQ
       # If all consumers disconnect, the connections are closed.
       # When the policy or the upstream is removed the link is also removed.
       def link(federated_q : AMQP::Queue) : QueueLink
-        if link = @q_links[federated_q.name]?
-          return link
+        created = false
+        link = @links_lock.synchronize do
+          if existing = @q_links[federated_q.name]?
+            next existing
+          end
+          upstream_q = @queue
+          if upstream_q.nil? || upstream_q.empty?
+            upstream_q = federated_q.name
+          end
+          new_link = QueueLink.new(self, federated_q, upstream_q)
+          @q_links[federated_q.name] = new_link
+          created = true
+          new_link
         end
-        upstream_q = @queue
-        if upstream_q.nil? || upstream_q.empty?
-          upstream_q = federated_q.name
-        end
-        link = QueueLink.new(self, federated_q, upstream_q)
-        @q_links[federated_q.name] = link
-        link.run
+        link.run if created
         link
       end
 
@@ -151,17 +171,13 @@ module LavinMQ
 
       # Stop all links without touching upstream resources. Use on broker shutdown.
       def close
-        links.each(&.stop)
-        @ex_links.clear
-        @q_links.clear
+        take_links.each(&.stop)
       end
 
       # Stop all links and remove the resources they created on the upstream broker.
       # Use when the upstream is being explicitly deleted.
       def delete
-        links.each(&.delete)
-        @ex_links.clear
-        @q_links.clear
+        take_links.each(&.delete)
       end
     end
   end

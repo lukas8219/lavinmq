@@ -55,25 +55,36 @@ module LavinMQ
 
         def run
           @log.info { "Starting" }
-          @run_loop_done = Channel(Nil).new
+          should_start = @state_lock.synchronize do
+            next false if stop_link?
+            @run_loop_done = Channel(Nil).new
+            true
+          end
+          return unless should_start
           spawn(run_loop, name: "Federation link #{@upstream.vhost.name}/#{name}")
           Fiber.yield
         end
 
         def wait_stopped : Nil
-          @run_loop_done.try &.receive?
+          @state_lock.synchronize { @run_loop_done }.try &.receive?
         end
 
         private def state(state)
           @log.debug { "state change from=#{@state} to=#{state}" }
-          changed = @state_lock.synchronize do
-            next false if @state == state
-            next false if @state.terminated?
-            next false if stop_link? && !stop_link?(state)
-            @state = state
-            true
-          end
+          changed = @state_lock.synchronize { transition_state_locked(state) }
           return unless changed
+          notify_state_changed(state)
+        end
+
+        private def transition_state_locked(state) : Bool
+          return false if @state == state
+          return false if @state.terminated?
+          return false if stop_link? && !stop_link?(state)
+          @state = state
+          true
+        end
+
+        private def notify_state_changed(state) : Nil
           @last_changed = RoughTime.unix_ms
           loop { @state_changed.try_send?(state) || break }
         end
@@ -82,8 +93,12 @@ module LavinMQ
         # Use on broker shutdown — the upstream queue/exchange must survive a
         # restart so buffered messages aren't lost.
         def stop
-          state(State::Terminating)
-          @upstream_connection.try &.close
+          @log.debug { "state change from=#{@state} to=#{State::Terminating}" }
+          changed, conn = @state_lock.synchronize do
+            {transition_state_locked(State::Terminating), @upstream_connection}
+          end
+          notify_state_changed(State::Terminating) if changed
+          conn.try &.close
         end
 
         # Permanently remove the link, including any resources it created on
@@ -189,12 +204,21 @@ module LavinMQ
           ::AMQP::Client.start(upstream_uri) do |upstream_connection|
             # The link may have been stopped while connecting, when there was
             # no connection for stop to close. Don't set it up then.
-            next if stop_link?
+            attached = @state_lock.synchronize do
+              next false if stop_link?
+              @upstream_connection = upstream_connection
+              true
+            end
+            next unless attached
             upstream_connection.on_close do
               next if stop_link?
               state(State::Stopped)
             end
-            yield @upstream_connection = upstream_connection
+            begin
+              yield upstream_connection
+            ensure
+              @state_lock.synchronize { @upstream_connection = nil if @upstream_connection.same?(upstream_connection) }
+            end
           end
         end
 
@@ -324,7 +348,7 @@ module LavinMQ
               # A stream keeps what its consumers have read, so it never gets empty to wait for
               @log.info { "Federate failed, no downstream consumer available" }
               queue.unsubscribe(@upstream.consumer_tag, no_wait: false)
-              msg.reject(requeue: true)
+              msg.reject(requeue: true) unless @upstream.ack_mode.no_ack?
             elsif federate(msg, EXCHANGE, @federated_q.name)
               # The consumers are busy, e.g. at their prefetch limit, so wait until they take it
               msg.ack if @upstream.ack_mode != AckMode::NoAck
@@ -333,9 +357,9 @@ module LavinMQ
               # Refused even when empty, e.g. larger than x-max-length-bytes, so waiting can't help
               @log.info { "Federate failed, refused by the downstream queue" }
               queue.unsubscribe(@upstream.consumer_tag, no_wait: false)
-              msg.reject(requeue: true)
+              msg.reject(requeue: true) unless @upstream.ack_mode.no_ack?
             else
-              msg.reject(requeue: true) # the queue is full, retried when it has drained
+              msg.reject(requeue: true) unless @upstream.ack_mode.no_ack? # the queue is full, retried when it has drained
               wait_for_federated_queue_empty
             end
           end
@@ -515,7 +539,7 @@ module LavinMQ
                 federate_to_downstream_exchange(msg)
               else
                 @log.debug { "Skipping message, max hops reached" }
-                msg.ack
+                msg.ack unless @upstream.ack_mode.no_ack?
               end
             end
           ensure
@@ -551,7 +575,7 @@ module LavinMQ
           bound_from = arguments["x-bound-from"]?.try(&.as?(Array(AMQP::Field)))
           bound_from ||= Array(AMQP::Field).new
           hops = get_binding_hops(bound_from)
-          return {false, arguments} if hops == 0
+          return {false, arguments} if hops <= 0
           bound_from.unshift AMQP::Table.new({
             "vhost":    @upstream.vhost.name,
             "exchange": @federated_ex.name,

@@ -14,34 +14,35 @@ module LavinMQ
     class Store
       def initialize(@vhost : VHost)
         @shovels = Hash(String, Shovel::Runner).new
+        @lock = Mutex.new
       end
 
       def []?(name : String) : Runner?
-        @shovels[name]?
+        @lock.synchronize { @shovels[name]? }
       end
 
       def [](name : String) : Runner
-        @shovels[name]
+        @lock.synchronize { @shovels[name] }
       end
 
       def each_value(& : Runner ->) : Nil
-        @shovels.each_value { |r| yield r }
+        values.each { |r| yield r }
       end
 
       def values : Array(Runner)
-        @shovels.values
+        @lock.synchronize { @shovels.values }
       end
 
       def size : Int32
-        @shovels.size
+        @lock.synchronize { @shovels.size }
       end
 
       def empty? : Bool
-        @shovels.empty?
+        @lock.synchronize { @shovels.empty? }
       end
 
       def has_key?(name : String) : Bool
-        @shovels.has_key?(name)
+        @lock.synchronize { @shovels.has_key?(name) }
       end
 
       # ameba:disable Metrics/CyclomaticComplexity
@@ -114,8 +115,7 @@ module LavinMQ
       end
 
       private def self.vhost_from_uri(uri : URI) : String
-        path = uri.path.lchop("/")
-        path.empty? ? "/" : path
+        uri.path.bytesize > 1 ? URI.decode_www_form(uri.path[1..-1]) : "/"
       end
 
       def self.parse_uris(src_uri : JSON::Any?) : Array(URI)
@@ -145,9 +145,13 @@ module LavinMQ
         dest = destination(name, config, ack_mode)
         shovel = Shovel::Runner.new(src, dest, name, @vhost, reconnect_delay)
         # Terminated only after the new config parsed, so a rejected update
-        # leaves the old shovel running
-        @shovels[name]?.try &.terminate
-        @shovels[name] = shovel
+        # leaves the old shovel running; terminate/spawn run outside @lock.
+        old = @lock.synchronize do
+          prev = @shovels[name]?
+          @shovels[name] = shovel
+          prev
+        end
+        old.try &.terminate
         spawn(shovel.run, name: "Shovel name=#{name} vhost=#{@vhost.name}")
         shovel
       rescue KeyError
@@ -155,7 +159,7 @@ module LavinMQ
       end
 
       def delete(name)
-        if shovel = @shovels.delete name
+        if shovel = @lock.synchronize { @shovels.delete name }
           shovel.delete
           shovel
         end

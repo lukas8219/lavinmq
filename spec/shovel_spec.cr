@@ -2695,4 +2695,140 @@ describe LavinMQ::Shovel do
       end
     end
   end
+
+  describe "Store.validate_config! URL-decoded vhosts" do
+    it "URL-decodes vhost names in src-uri and dest-uri to match amqp-client" do
+      with_datadir do |dir|
+        users = LavinMQ::Auth::UserStore.new(dir, nil)
+        user = users.create("bob", "pass", [LavinMQ::Tag::Management])
+        # Grant permissions only on "team/prod" and "/"
+        users.add_permission("bob", "team/prod", /.*/, /.*/, /.*/)
+        users.add_permission("bob", "/", /.*/, /.*/, /.*/)
+
+        ok_encoded = JSON.parse(%({
+          "src-uri": "amqp:///team%2Fprod",
+          "src-queue": "q1",
+          "dest-uri": "amqp:///%2F",
+          "dest-queue": "q2"
+        }))
+        LavinMQ::Shovel::Store.validate_config!(ok_encoded, user)
+
+        denied_encoded = JSON.parse(%({
+          "src-uri": "amqp:///team%2Fsecret",
+          "src-queue": "q1",
+          "dest-uri": "amqp:///%2F",
+          "dest-queue": "q2"
+        }))
+        expect_raises(LavinMQ::Shovel::ConfigError, "team/secret") do
+          LavinMQ::Shovel::Store.validate_config!(denied_encoded, user)
+        end
+
+        # Encoding characters inside a denied vhost name must not bypass the check
+        bypass_attempt = JSON.parse(%({
+          "src-uri": "amqp:///%73ecret",
+          "src-queue": "q1",
+          "dest-uri": "amqp:///%2F",
+          "dest-queue": "q2"
+        }))
+        expect_raises(LavinMQ::Shovel::ConfigError, "secret") do
+          LavinMQ::Shovel::Store.validate_config!(bypass_attempt, user)
+        end
+      end
+    end
+  end
+
+  describe "AMQPSource queue-length prefetch" do
+    it "does not permanently shrink configured prefetch across reconnects" do
+      with_amqp_server do |s|
+        vhost = s.vhosts["/"]
+        vhost.declare_queue("pf_reconnect_q", true, false)
+        q = vhost.queue("pf_reconnect_q")
+        AMQP::Client.start(s.amqp_server.url) do |conn|
+          ch = conn.channel
+          ch.basic_publish("only-one", "", "pf_reconnect_q")
+        end
+        wait_for { q.message_count == 1 }
+
+        src = LavinMQ::Shovel::AMQPSource.new(
+          "pf_reconnect", [URI.parse(s.amqp_server.url)], "pf_reconnect_q",
+          delete_after: LavinMQ::Shovel::DeleteAfter::QueueLength,
+          prefetch: 100_u16,
+          direct_user: vhost.users.direct_user
+        )
+        src.start
+        src.stop
+
+        # Reconnect when the queue has more messages than the first snapshot
+        AMQP::Client.start(s.amqp_server.url) do |conn|
+          ch = conn.channel
+          10.times { |i| ch.basic_publish("m#{i}", "", "pf_reconnect_q") }
+        end
+        wait_for { q.message_count == 11 }
+
+        src.start
+        src.@prefetch.should eq 100_u16
+        src.stop
+      end
+    end
+  end
+
+  describe "Shovel::Store concurrency" do
+    it "handles concurrent create, delete, lookup, and iteration across 4 OS threads" do
+      with_amqp_server do |s|
+        vhost = s.vhosts["/"]
+        store = vhost.shovels
+        closed_port = unused_port
+        uri = "amqp://127.0.0.1:#{closed_port}/"
+        cfg = JSON.parse(%({"src-uri": "#{uri}", "src-queue": "q1", "dest-uri": "#{uri}", "dest-queue": "q2", "reconnect-delay": 60}))
+
+        done = Channel(Nil).new
+        workers = 5
+        iterations = 150
+
+        2.times do |w|
+          spawn do
+            iterations.times do |i|
+              name = "mt_shovel_#{(i + w) % 6}"
+              if i.even?
+                store.create(name, cfg)
+              else
+                store.delete(name)
+              end
+              Fiber.yield
+            end
+          ensure
+            done.send nil
+          end
+        end
+
+        2.times do
+          spawn do
+            iterations.times do |i|
+              store.values.each(&.details_tuple)
+              store.each_value(&.name)
+              store.size
+              store.empty?
+              store.has_key?("mt_shovel_#{i % 6}")
+              store["mt_shovel_#{i % 6}"]?
+              Fiber.yield
+            end
+          ensure
+            done.send nil
+          end
+        end
+
+        spawn do
+          iterations.times do
+            vhost.stop_shovels
+            Fiber.yield
+          end
+        ensure
+          done.send nil
+        end
+
+        workers.times { done.receive }
+        vhost.stop_shovels
+      end
+    end
+  end
 end

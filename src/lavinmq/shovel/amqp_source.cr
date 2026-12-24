@@ -43,6 +43,7 @@ module LavinMQ
                      @delete_after = DEFAULT_DELETE_AFTER, @prefetch = DEFAULT_PREFETCH,
                      @ack_mode = DEFAULT_ACK_MODE, consumer_args : Hash(String, JSON::Any)? = nil,
                      direct_user : Auth::User? = nil, @batch_ack_timeout : Time::Span = DEFAULT_BATCH_ACK_TIMEOUT)
+        @effective_prefetch = @prefetch
         @tag = "Shovel"
         raise ArgumentError.new("At least one source uri is required") if @uris.empty?
         @uris.each do |uri|
@@ -212,7 +213,7 @@ module LavinMQ
       end
 
       private def ack_batch_size
-        (@prefetch / 2).ceil.to_i
+        (@effective_prefetch / 2).ceil.to_i
       end
 
       private def open_channel
@@ -239,10 +240,12 @@ module LavinMQ
         if @exchange || @exchange_key
           ch.queue_bind(q[:queue_name], @exchange || "", @exchange_key || "")
         end
-        if @delete_after.queue_length? && q[:message_count] > 0
-          @prefetch = Math.min(q[:message_count], @prefetch).to_u16
-        end
-        ch.prefetch @prefetch
+        @effective_prefetch = if @delete_after.queue_length? && q[:message_count] > 0
+                                Math.min(q[:message_count], @prefetch).to_u16
+                              else
+                                @prefetch
+                              end
+        ch.prefetch @effective_prefetch
 
         # We only start timeout loop if we're actually batching
         if ack_batch_size > 1

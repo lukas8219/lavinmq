@@ -38,7 +38,7 @@ module LavinMQ
       end
 
       def each(&)
-        @upstreams.each_value do |v|
+        @change_lock.synchronize { @upstreams.values }.each do |v|
           yield v
         end
       end
@@ -57,7 +57,7 @@ module LavinMQ
         max_hops = config["max-hops"]?.try(&.as_i64?) || DEFAULT_MAX_HOPS
         expires = config["expires"]?.try(&.as_i64?) || DEFAULT_EXPIRES
         msg_ttl = config["message-ttl"]?.try(&.as_i64?) || DEFAULT_MSG_TTL
-        consumer_tag = config["consumer-tag"]?.try(&.as_s?) || "federation-link-#{name}"
+        consumer_tag = config["consumer-tag"]?.try(&.as_s?).presence || "federation-link-#{name}"
         # trust_user_id
         queue = config["queue"]?.try(&.as_s)
         old = @upstreams[name]?
@@ -84,8 +84,12 @@ module LavinMQ
       end
 
       def add(upstream : Upstream)
-        @upstreams[upstream.name]?.try &.close
-        @upstreams[upstream.name] = upstream
+        old = @change_lock.synchronize do
+          prev = @upstreams[upstream.name]?
+          @upstreams[upstream.name] = upstream
+          prev
+        end
+        old.try &.close
       end
 
       def delete_upstream(name)
@@ -156,7 +160,7 @@ module LavinMQ
           end
         end
         if name = set_name
-          if set = get_set?(name)
+          if set = get_set_locked?(name)
             desired.concat set
           else
             @log.warn { "Federation upstream set '#{name}' not found" }
@@ -178,14 +182,25 @@ module LavinMQ
       end
 
       def exchange_bound(exchange : AMQP::Exchange, binding : AMQP::BindingDetails)
-        each_linked_upstream do |upstream|
-          upstream.exchange_bound(exchange, binding)
-        end
+        linked = snapshot_linked_upstreams
+        return unless linked
+        linked.each &.exchange_bound(exchange, binding)
       end
 
       def exchange_unbound(exchange : AMQP::Exchange, binding : AMQP::BindingDetails)
-        each_linked_upstream do |upstream|
-          upstream.exchange_unbound(exchange, binding)
+        linked = snapshot_linked_upstreams
+        return unless linked
+        linked.each &.exchange_unbound(exchange, binding)
+      end
+
+      # Snapshot all linked upstreams under @change_lock so bind/unbind frames
+      # never race with upstream/set mutations or hold @change_lock across IO.
+      private def snapshot_linked_upstreams : Array(Upstream)?
+        @change_lock.synchronize do
+          return nil if @upstreams.empty? && @upstream_sets.empty?
+          list = Array(Upstream).new(@upstreams.size)
+          each_linked_upstream { |upstream| list << upstream }
+          list
         end
       end
 
@@ -275,6 +290,17 @@ module LavinMQ
       end
 
       def get_set?(name)
+        @change_lock.synchronize do
+          case name
+          when "all"
+            @upstreams.values
+          else
+            @upstream_sets[name]?.try &.dup
+          end
+        end
+      end
+
+      private def get_set_locked?(name)
         case name
         when "all"
           @upstreams.values
