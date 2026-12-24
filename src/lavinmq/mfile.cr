@@ -211,6 +211,21 @@ class MFile < IO
     old_capacity = @capacity
     return if new_capacity == old_capacity # no change
     raise ArgumentError.new("Cannot expand a MFile") if new_capacity > old_capacity
+    raise ArgumentError.new("Cannot truncate a MFile to a negative capacity") if new_capacity.negative?
+    if new_capacity.zero?
+      raise ArgumentError.new("Cannot truncate a leased MFile to 0") unless @leases.get.zero?
+      unless deleted?
+        code = LibC.truncate(@path.check_no_null_byte, 0)
+        if code < 0 && Errno.value != Errno::ENOENT
+          raise File::Error.from_errno("Error truncating file", file: @path)
+        end
+      end
+      close_mapping(truncate_to_size: false)
+      @capacity = 0i64
+      @size = 0i64
+      @pos = 0i64
+      return
+    end
 
     unless deleted?
       # First truncate the file on disk
@@ -301,7 +316,7 @@ class MFile < IO
   # Overwrites bytes that are already written, where #write only appends
   def write_at(pos : Int, slice : Bytes) : Nil
     check_open
-    raise IO::EOFError.new if pos + slice.size > @size
+    raise IO::EOFError.new if pos < 0 || pos > @size || slice.size > @size - pos
     slice.copy_to(@buffer + pos, slice.size)
   end
 
@@ -310,7 +325,7 @@ class MFile < IO
   def write_at(pos : Int, value : Int::Primitive, format : IO::ByteFormat = IO::ByteFormat::SystemEndian) : Nil
     check_open
     bytesize = sizeof(typeof(value))
-    raise IO::EOFError.new if pos + bytesize > @size
+    raise IO::EOFError.new if pos < 0 || pos > @size || bytesize > @size - pos
     format.encode(value, Bytes.new(@buffer + pos, bytesize))
   end
 
@@ -320,7 +335,7 @@ class MFile < IO
   def erase(pos : Int, upto : Int = @size) : Nil
     check_open
     raise IO::Error.new("Can't erase in a read only file") if @readonly
-    raise ArgumentError.new("Can't erase #{pos} to #{upto}") if pos > upto || upto > @capacity
+    raise ArgumentError.new("Can't erase #{pos} to #{upto}") if pos < 0 || pos > upto || upto > @capacity
     (@buffer + pos).clear(upto - pos)
     resize(pos)
   end
@@ -328,6 +343,7 @@ class MFile < IO
   def read(slice : Bytes)
     check_open
     pos = @pos
+    return 0 if pos >= @size
     len = Math.min(slice.size, @size - pos)
     slice.copy_from(@buffer + pos, len)
     @pos = pos + len
@@ -381,7 +397,7 @@ class MFile < IO
 
   def to_slice(pos, size)
     check_open
-    raise IO::EOFError.new if pos + size > @size
+    raise IO::EOFError.new if pos < 0 || size < 0 || pos > @size || size > @size - pos
     Bytes.new(@buffer + pos, size, read_only: true)
   end
 
@@ -419,6 +435,7 @@ class MFile < IO
   # this does not change the actual file size on disk
   # and you can still write beyond `new_size`
   def resize(new_size : Int) : Nil
+    raise ArgumentError.new("Can't resize file to negative size") if new_size < 0
     raise ArgumentError.new("Can't expand file larger than capacity, use truncate") if new_size > @capacity
     @size = new_size.to_i64
     @pos = new_size.to_i64 if @pos > new_size
@@ -427,6 +444,8 @@ class MFile < IO
   # Read from a specific position in the file
   def read_at(pos, slice)
     check_open
+    raise ArgumentError.new("Negative position #{pos}") if pos < 0
+    return 0 if pos >= @size
     len = Math.min(slice.size, @size - pos)
     slice.copy_from(@buffer + pos, len)
     len

@@ -713,8 +713,8 @@ module LavinMQ
           File.delete?(stale)
           next
         end
-        next unless f.starts_with?("acks.")
-        seg = f[5, 10].to_u32
+        next unless f.starts_with?("acks.") && f.size == 15
+        seg = f[5, 10].to_u32? || next
         path = File.join(@msg_dir, f)
 
         # The ack file is orphaned if there is no corresponding msg file
@@ -740,12 +740,26 @@ module LavinMQ
               end
               acked << pos
             rescue IO::EOFError
+              remainder = file.size % sizeof(UInt32)
+              if remainder != 0
+                @log.warn { "Truncating #{remainder} trailing partial byte(s) in ack file #{path}" }
+                file.truncate(file.size - remainder)
+              end
               break
             end
             @replicator.try &.register_file(file)
           end
-          @acks[seg] = open_ack_file(seg)
-          @deleted[seg] = acked.sort! unless acked.empty?
+          unless acked.empty?
+            raw_count = acked.size
+            acked.sort!
+            acked.uniq!
+            @deleted[seg] = acked
+            if acked.size < raw_count && @durable
+              @log.warn { "Ack file for segment #{seg} contained #{raw_count - acked.size} duplicate position(s), rewriting" }
+              rewrite_ack_file(seg, acked)
+            end
+          end
+          @acks[seg] = open_ack_file(seg) unless @acks.has_key?(seg)
         end
         count += 1
         Fiber.yield

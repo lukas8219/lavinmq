@@ -711,3 +711,72 @@ describe Raft::Core, "leadership transfer" do
     old.transfer_check.should eq Raft::TransferRefusal::NoEligibleVoter
   end
 end
+
+describe Raft::Core, "regression" do
+  it "ignores higher-term CatchUp from a non-voter and during sticky leader (#12)" do
+    now = Time.instant
+    leader = Raft::Core.new(1, "n1", "tcp://n1", SimCluster::ELECTION, SimCluster::HEARTBEAT, now)
+    leader.bootstrap(now)
+    leader.step(Raft::CatchUp.new(999, 5_i64, Raft::Snapshot.new, [] of Raft::Entry), now)
+    leader.role.leader?.should be_true
+    leader.term.should eq 1
+
+    # Also ignore CatchUp from a voter while leader_recent? holds
+    follower = Raft::Core.new(2, "n2", "tcp://n2", SimCluster::ELECTION, SimCluster::HEARTBEAT, now, voter_state(2))
+    follower.step(Raft::AppendEntries.new(1, 1, "tcp://n1", 1, 1, [] of Raft::Entry, 1), now)
+    newer = Raft::Snapshot.new(5, 3, Set{1, 2, 3}, three_voters)
+    follower.step(Raft::CatchUp.new(3, 3, newer, [] of Raft::Entry), now)
+    follower.term.should eq 1
+    follower.commit_index.should eq 1
+  end
+
+  it "rejects proposing an empty or voterless ISR (#11)" do
+    now = Time.instant
+    core = Raft::Core.new(1, "n1", "tcp://n1", SimCluster::ELECTION, SimCluster::HEARTBEAT, now)
+    core.bootstrap(now)
+    core.propose(Set(Int32).new, now).should be_nil
+    # Non-members filtered to empty
+    core.propose(Set{999}, now).should be_nil
+
+    # Learner-only ISR would permanently disable elections too
+    core.propose_membership(Raft::MembershipChange::AddLearner, 2, now, "n2").should be_a Int64
+    core.step(Raft::AppendResponse.new(2, 1, true, core.last_index), now)
+    core.propose(Set{2}, now).should be_nil
+  end
+
+  it "ignores unclamped match_index and avoids overflow in handle_append_response (#10)" do
+    now = Time.instant
+    l = Raft::Core.new(1, "n1", "tcp://n1", SimCluster::ELECTION, SimCluster::HEARTBEAT, now)
+    l.bootstrap(now)
+    l.propose_membership(Raft::MembershipChange::AddLearner, 2, now, "n2").should be_a Int64
+    l.step(Raft::AppendResponse.new(2, 1, true, l.last_index), now)
+    l.propose(Set{1, 2}, now).should be_a Int64
+    l.step(Raft::AppendResponse.new(2, 1, true, l.last_index), now)
+    l.propose_membership(Raft::MembershipChange::Promote, 2, now).should be_a Int64
+    l.step(Raft::AppendResponse.new(2, 1, true, l.last_index), now)
+
+    uncommitted = l.propose(Set{1}, now).not_nil!
+    l.commit_index.should be < uncommitted
+
+    # Success with match_index beyond last_index must not commit uncommitted entries
+    l.step(Raft::AppendResponse.new(2, 1, true, l.last_index + 10), now)
+    l.commit_index.should be < uncommitted
+    l.match_index(2).should be < uncommitted
+
+    # Success and failure with Int64::MAX must not raise OverflowError
+    l.step(Raft::AppendResponse.new(2, 1, true, Int64::MAX), now)
+    l.commit_index.should be < uncommitted
+    l.step(Raft::AppendResponse.new(2, 1, false, Int64::MAX), now)
+    l.commit_index.should be < uncommitted
+  end
+
+  it "ignores VoteResponse with higher term from a non-voter" do
+    now = Time.instant
+    leader = Raft::Core.new(1, "n1", "tcp://n1", SimCluster::ELECTION, SimCluster::HEARTBEAT, now)
+    leader.bootstrap(now)
+    leader.step(Raft::VoteResponse.new(999, 5_i64, false, pre_vote: true), now)
+    leader.step(Raft::VoteResponse.new(999, 5_i64, false, pre_vote: false), now)
+    leader.role.leader?.should be_true
+    leader.term.should eq 1
+  end
+end

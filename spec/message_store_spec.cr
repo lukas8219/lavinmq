@@ -1511,6 +1511,60 @@ describe LavinMQ::MessageStore do
         store.close
       end
     end
+
+    it "does not delete a live segment when acks contain duplicate positions (#14)" do
+      with_datadir do |dir|
+        ms = LavinMQ::MessageStore.new(dir, nil)
+        props = AMQ::Protocol::Properties.new
+        sp1 = ms.push(LavinMQ::Message.new(1000_i64, "ex", "rk", props, 1_u64, IO::Memory.new("a")))
+        sp2 = ms.push(LavinMQ::Message.new(1001_i64, "ex", "rk", props, 1_u64, IO::Memory.new("b")))
+        ms.delete(sp1)
+        ms.close
+        File.open(File.join(dir, "acks.0000000001"), "a") do |f|
+          f.write_bytes(sp1.position, IO::ByteFormat::SystemEndian)
+        end
+        File.open(File.join(dir, "msgs.0000000002"), "w") do |f|
+          f.write_bytes(LavinMQ::Schema::VERSION, IO::ByteFormat::SystemEndian)
+        end
+        ms2 = LavinMQ::MessageStore.new(dir, nil)
+        begin
+          File.exists?(File.join(dir, "msgs.0000000001")).should be_true
+          ms2.size.should eq 1
+          ms2.delete(sp2)
+          File.exists?(File.join(dir, "msgs.0000000001")).should be_false
+        ensure
+          ms2.close
+        end
+      end
+    end
+
+    it "truncates trailing partial bytes in acks file on load" do
+      with_datadir do |dir|
+        ms = LavinMQ::MessageStore.new(dir, nil)
+        props = AMQ::Protocol::Properties.new
+        sp1 = ms.push(LavinMQ::Message.new(1000_i64, "ex", "rk", props, 1_u64, IO::Memory.new("a")))
+        ms.push(LavinMQ::Message.new(1001_i64, "ex", "rk", props, 1_u64, IO::Memory.new("b")))
+        ms.delete(sp1)
+        ms.close
+        File.open(File.join(dir, "acks.0000000001"), "a") { |f| f.write Bytes[0x12, 0x34] }
+        ms2 = LavinMQ::MessageStore.new(dir, nil)
+        begin
+          ms2.size.should eq 1
+          ms2.@acks[1u32].size.should eq 4
+        ensure
+          ms2.close
+        end
+      end
+    end
+
+    it "ignores malformed ack filenames instead of crashing on load" do
+      with_datadir do |dir|
+        File.write(File.join(dir, "msgs.0000000001"), "\x04\x00\x00\x00")
+        File.write(File.join(dir, "acks.invalid"), "")
+        ms = LavinMQ::MessageStore.new(dir, nil)
+        ms.close
+      end
+    end
   end
 
   describe "#purge_all" do

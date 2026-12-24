@@ -303,6 +303,8 @@ module LavinMQ::Clustering::Raft
       if m = latest_membership
         isr = isr.select { |id| m.includes?(id) }.to_set
       end
+      return if isr.empty?
+      return if !@voters.empty? && isr.none? { |id| @voters.includes?(id) }
       replicate Entry.new(@term, isr)
       last_index
     end
@@ -493,12 +495,13 @@ module LavinMQ::Clustering::Raft
 
     # ameba:disable Metrics/CyclomaticComplexity
     private def handle_vote_response(msg : VoteResponse, now : Time::Instant) : Nil
+      return unless @voters.includes?(msg.from)
       if msg.pre_vote
         if !msg.granted && msg.term > @term
           become_follower(msg.term, nil)
           return
         end
-        return unless @pre_voting && msg.granted && msg.term == @term + 1 && @voters.includes?(msg.from)
+        return unless @pre_voting && msg.granted && msg.term == @term + 1
         @pre_votes << msg.from
         start_election(now, transfer: false) if @pre_votes.size >= quorum
         return
@@ -507,7 +510,7 @@ module LavinMQ::Clustering::Raft
         become_follower(msg.term, nil)
         return
       end
-      return unless @role.candidate? && msg.term == @term && msg.granted && @voters.includes?(msg.from)
+      return unless @role.candidate? && msg.term == @term && msg.granted
       @votes << msg.from
       become_leader(now) if @votes.size >= quorum
     end
@@ -553,9 +556,10 @@ module LavinMQ::Clustering::Raft
     # and a longer log in the same last term extends ours. Cancel campaigns
     # based on the old log and membership.
     private def handle_catch_up(msg : CatchUp, now : Time::Instant) : Nil
-      become_follower(msg.term, nil) if msg.term > @term
       return unless @voters.includes?(msg.from)
       return if leader_recent?(now)
+      return if msg.snapshot.index < 0 || msg.entries.size > Int64::MAX - msg.snapshot.index
+      become_follower(msg.term, nil) if msg.term > @term
       last = msg.snapshot.index + msg.entries.size
       last_term = msg.entries.last?.try(&.term) || msg.snapshot.term
       return unless log_ahead?(last, last_term)
@@ -598,20 +602,26 @@ module LavinMQ::Clustering::Raft
       return unless @role.leader? && msg.term == @term
       # Removed peers can still acknowledge their removal.
       progress = @progress[msg.from]? || return
-      progress.last_ack = progress.answered = now
+      last = last_index
       if msg.success
+        return if msg.match_index < 0 || msg.match_index > last
+        progress.last_ack = progress.answered = now
         if msg.match_index > progress.match_index
           progress.match_index = msg.match_index
           advance_commit
         end
-        progress.next_index = Math.max(progress.next_index, msg.match_index + 1)
-        send_append(msg.from) if progress.next_index <= last_index
+        next_match = msg.match_index < Int64::MAX ? msg.match_index + 1 : Int64::MAX
+        progress.next_index = Math.max(progress.next_index, next_match)
+        send_append(msg.from) if progress.next_index <= last
         if (d = @departing[msg.from]?) && msg.match_index >= d.index
           @departing.delete(msg.from)
           refresh_membership
         end
       else
-        progress.next_index = Math.max(1i64, Math.min(progress.next_index - 1, msg.match_index + 1))
+        progress.last_ack = progress.answered = now
+        hint = msg.match_index.clamp(0i64, last)
+        next_hint = hint < Int64::MAX ? hint + 1 : Int64::MAX
+        progress.next_index = Math.max(1i64, Math.min(progress.next_index - 1, next_hint))
         send_append(msg.from)
       end
     end

@@ -49,18 +49,19 @@ module LavinMQ
 
       def restore : Nil
         File.open(checksums_path) do |f|
-          loop do
-            hash = f.read_string(40).hexbytes
-            rest = f.read_line
+          f.each_line do |raw_line|
+            next if raw_line.bytesize < 42
+            hash = raw_line.byte_slice(0, 40).hexbytes
+            rest = raw_line.byte_slice(40)
             # Line format: "<hash> <size> *<path>". Old-format lines without a
             # size are dropped; a hash with unknown coverage is unusable.
             if idx = rest.index(" *", 1)
-              if size = rest[1...idx].to_i64?
+              if (size = rest[1...idx].to_i64?) && size >= 0
                 @checksums[rest[idx + 2..]] = Entry.new(hash, size)
               end
             end
-          rescue IO::EOFError
-            break
+          rescue ex : ArgumentError
+            Log.warn { "Discarding corrupt entry in #{checksums_path}: #{ex.message}" }
           end
         end
         # Discard the on-disk copy now that it's in memory: a crash before the

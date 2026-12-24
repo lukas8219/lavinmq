@@ -1512,6 +1512,35 @@ module ClientSyncSpec
           leader_io.close
         end
       end
+
+      it "synchronizes @created_dirs between follow loop and send_ack_loop" do
+        with_datadir do |data_dir|
+          client = make_client(data_dir, sync: false)
+          client_socket, leader_io = FakeSocket.pair
+          lz4_reader = Compress::LZ4::Reader.new(client_socket)
+          lz4_writer = Compress::LZ4::Writer.new(leader_io,
+            Compress::LZ4::CompressOptions.new(auto_flush: true, block_mode_linked: true))
+
+          spawn(name: "client stream_changes") do
+            client.stream_changes_public(client_socket, lz4_reader)
+          rescue IO::Error
+          end
+
+          50.times do |i|
+            name = "d#{i}/sub/file"
+            write_append(lz4_writer, name, "x")
+            write_fsync_request(lz4_writer, "")
+          end
+          lz4_writer.flush
+
+          expected = 50.times.sum { |i| record_size("d#{i}/sub/file", 1) + record_size("$", 0) }
+          read_acks(leader_io, expected).should eq expected
+
+          client.close
+          client_socket.close
+          leader_io.close
+        end
+      end
     end
   end
 end

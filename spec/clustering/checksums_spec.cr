@@ -97,4 +97,23 @@ describe LavinMQ::Clustering::Replication::Checksums do
       checksums["q/msgs.0000000001"]?.should be_nil
     end
   end
+
+  it "tolerates corrupt non-hex lines and preserves valid entries on restore (#15)" do
+    with_datadir do |data_dir|
+      hash = Digest::SHA1.digest("hello")
+      File.write(
+        File.join(data_dir, "checksums.sha1"),
+        "not-hex-garbage-data-corrupted-by-a-disk-error-12345\n" \
+        "short\n" \
+        "#{hash.hexstring} -5 *q/msgs.0000000002\n" \
+        "#{hash.hexstring} 5 *q/msgs.0000000001\n"
+      )
+
+      checksums = LavinMQ::Clustering::Replication::Checksums.new(data_dir)
+      checksums.restore
+      checksums["q/msgs.0000000001"]?.should eq LavinMQ::Clustering::Replication::Checksums::Entry.new(hash, 5i64)
+      checksums["q/msgs.0000000002"]?.should be_nil
+      checksums.size.should eq 1
+    end
+  end
 end

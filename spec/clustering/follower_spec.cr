@@ -209,6 +209,46 @@ module FollowerSpec
         client_socket.try &.close
       end
     end
+
+    it "handles a missing requested file without division by zero" do
+      with_datadir do |data_dir|
+        follower_socket, client_socket = FakeSocket.pair
+        client_lz4 = Compress::LZ4::Reader.new(client_socket)
+        file_index = FakeFileIndex.new(data_dir)
+        follower = LavinMQ::Clustering::Replication::Follower.new(follower_socket, data_dir, file_index)
+
+        done = Channel(Exception?).new(1)
+        spawn do
+          follower.full_sync
+          done.send nil
+        rescue ex
+          done.send ex
+        end
+
+        loop do
+          len = client_lz4.read_bytes Int32, IO::ByteFormat::LittleEndian
+          break if len == 0
+          hash = Bytes.new(20)
+          client_lz4.read_string len
+          client_lz4.read_fully hash
+        end
+        name = "missing_file"
+        client_socket.write_bytes name.bytesize.to_i32, IO::ByteFormat::LittleEndian
+        client_socket.write name.to_slice
+        client_socket.write_bytes 0i32, IO::ByteFormat::LittleEndian
+
+        client_lz4.read_bytes(Int64, IO::ByteFormat::LittleEndian).should eq 0i64
+        select
+        when ex = done.receive
+          ex.should be_nil
+        when timeout(2.seconds)
+          fail "full_sync did not complete"
+        end
+      ensure
+        follower_socket.try &.close
+        client_socket.try &.close
+      end
+    end
   end
 
   describe "#stream changes" do

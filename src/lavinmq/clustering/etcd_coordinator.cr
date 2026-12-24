@@ -63,7 +63,7 @@ module LavinMQ::Clustering
       # form and adding straight to the set skip the intermediate arrays the
       # split + map + to_set chain would allocate.
       set = Set(Int32).new(raw.count(',') + 1)
-      raw.split(',') { |id| set << id.to_i(36) }
+      raw.split(',') { |id| set << id.to_i(36) unless id.empty? }
       set
     end
 

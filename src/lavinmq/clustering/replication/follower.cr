@@ -302,7 +302,12 @@ module LavinMQ
           uploaded_count &+= 1
           total_requested_bytes -= file_size
           total_time_taken = (Time.instant - start).total_seconds
-          bps = (sent_bytes / total_time_taken).round.to_u64
+          bps = if total_time_taken > 0
+                  rate = (sent_bytes / total_time_taken).round
+                  rate >= UInt64::MAX.to_f64 ? UInt64::MAX : Math.max(rate, 0.0).to_u64
+                else
+                  0_u64
+                end
           time_left = bps > 0 ? (total_requested_bytes / bps).round(1) : 0
           Log.debug { "Uploaded #{filename} at #{bps.humanize_bytes}/s" }
           log_limiter.do { Log.info { "Uploaded #{uploaded_count}/#{requested_files.size} files at #{bps.humanize_bytes}/s, #{total_requested_bytes.humanize_bytes} left (~#{time_left}s)" } }

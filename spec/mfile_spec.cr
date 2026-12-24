@@ -246,4 +246,60 @@ describe MFile do
       end
     end
   end
+
+  describe "#truncate" do
+    it "handles truncating to 0 without failing mremap or leaving an inconsistent mapping (#13)" do
+      path = File.tempname("mfile_spec")
+      begin
+        mf = MFile.new(path, 4096)
+        begin
+          mf.write "hello".to_slice
+          mf.truncate(0)
+          File.size(path).should eq 0
+          mf.size.should eq 0
+          mf.capacity.should eq 0
+          mf.closed?.should be_true
+        ensure
+          mf.close(truncate_to_size: false)
+        end
+      ensure
+        File.delete?(path)
+      end
+    end
+
+    it "rejects negative capacity before truncating the file on disk (#13)" do
+      path = File.tempname("mfile_spec")
+      begin
+        MFile.open(path, 4096) do |mf|
+          mf.write "hello".to_slice
+          expect_raises(ArgumentError) { mf.truncate(-1) }
+          File.size(path).should eq 4096
+        end
+      ensure
+        File.delete?(path)
+      end
+    end
+  end
+
+  describe "bounds checks" do
+    it "returns 0 when reading past EOF after seek or read_at" do
+      path = File.tempname("mfile_spec")
+      begin
+        MFile.open(path, 4096) do |mf|
+          mf.write "hello".to_slice
+          buf = Bytes.new(8)
+          mf.seek(100)
+          mf.read(buf).should eq 0
+          mf.read_at(100, buf).should eq 0
+          expect_raises(ArgumentError) { mf.read_at(-1, buf) }
+          expect_raises(IO::EOFError) { mf.write_at(-1, "a".to_slice) }
+          expect_raises(IO::EOFError) { mf.write_at(-1, 1_i64) }
+          expect_raises(IO::EOFError) { mf.to_slice(-1, 1) }
+          expect_raises(IO::EOFError) { mf.to_slice(0, -1) }
+        end
+      ensure
+        File.delete?(path)
+      end
+    end
+  end
 end
