@@ -4,7 +4,7 @@
   "crystal_version": "1.22.3",
   "slices": {
     "m1_core": {
-      "drift_hash": "d6c60319511d1f13484e156aeae667bbe963510f4b54a8a8357099a1f569fec2",
+      "drift_hash": "02a1263fe4c0ee168418175c6f82bfa49e0f057a85de45e2a6274f159d54300c",
       "types_count": 11,
       "functions_count": 73,
       "targets": [
@@ -15,9 +15,9 @@
       ]
     },
     "prefetch": {
-      "drift_hash": "e4b4537ffb779c0a8b22c58049672e4202a473ba12bc2cfddf3a18a421154898",
+      "drift_hash": "d9375875dbc2932a6ba72d1544c4ea2fad2d3eb91804340435c7e5938293c8b6",
       "types_count": 9,
-      "functions_count": 172,
+      "functions_count": 177,
       "targets": [
         "LavinMQ::AMQP::Consumer",
         "LavinMQ::AMQP::Channel"
@@ -33,7 +33,7 @@
       ]
     },
     "raft": {
-      "drift_hash": "1f86bcc7cdf6fbf53ffcb72e960d2130a5b0601a4b7ca611869c4a5e1851009d",
+      "drift_hash": "b12991ceb7733acc135707ebb3f245dada24f68ec88b976c2f728eba90649e6c",
       "types_count": 43,
       "functions_count": 535,
       "targets": [
@@ -41,7 +41,7 @@
       ]
     },
     "storage": {
-      "drift_hash": "830721875ce42eae25e8c4ec79e6aef0d86585a75a81d11c22a713b9e6caa53f",
+      "drift_hash": "51c04d375b263cb42cb15107219c1896c9e61f817cfb64ebbcfca35c9cd2acff",
       "types_count": 13,
       "functions_count": 203,
       "targets": [
