@@ -4,17 +4,25 @@ module LavinMQ
   module Auth
     class OAuthUser < BaseUser
       getter name : String
-      getter tags : Array(Tag)
-      getter permissions : Hash(String, Permissions)
 
       @token_updated = Channel(Nil).new
+      @lock = Mutex.new
 
       def initialize(@name : String, @tags : Array(Tag), @permissions : Hash(String, Permissions),
                      @expires_at : Time, @verifier : JWT::TokenVerifier)
       end
 
+      def tags : Array(Tag)
+        @lock.synchronize { @tags }
+      end
+
+      def permissions : Hash(String, Permissions)
+        @lock.synchronize { @permissions }
+      end
+
       def token_lifetime : Time::Span
-        v = @expires_at - RoughTime.utc
+        expires_at = @lock.synchronize { @expires_at }
+        v = expires_at - RoughTime.utc
         v.negative? ? 0.seconds : v
       end
 
@@ -50,10 +58,12 @@ module LavinMQ
           raise JWT::VerificationError.new("Token username mismatch: expected '#{@name}', got '#{claims.username}'")
         end
 
-        # Update authorization and expiration (trust new token)
-        @tags = claims.tags
-        @permissions = claims.permissions
-        @expires_at = claims.expires_at
+        # Update authorization and expiration atomically (trust new token)
+        @lock.synchronize do
+          @tags = claims.tags
+          @permissions = claims.permissions
+          @expires_at = claims.expires_at
+        end
         clear_permissions_cache
         @token_updated.send nil
       rescue Channel::ClosedError
@@ -61,8 +71,14 @@ module LavinMQ
         # closing), so there is nothing to notify.
       end
 
+      def details_tuple
+        perms = @lock.synchronize { @permissions }
+        user_details.merge(permissions: perms)
+      end
+
       def find_permission(vhost : String) : Permissions?
-        permissions[vhost]? || permissions.find { |pattern, _| wildcard_match?(pattern, vhost) }.try(&.[1])
+        perms = @lock.synchronize { @permissions }
+        perms[vhost]? || perms.find { |pattern, _| wildcard_match?(pattern, vhost) }.try(&.[1])
       end
 
       private def wildcard_match?(pattern : String, value : String) : Bool

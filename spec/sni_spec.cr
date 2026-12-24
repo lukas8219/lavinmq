@@ -588,4 +588,48 @@ describe "SNI end-to-end" do
     tcp_server.close
     server_done.receive
   end
+
+  it "handles concurrent SNIManager add and lookup operations" do
+    manager = LavinMQ::SNIManager.new
+    done = Channel(Exception?).new(6)
+
+    2.times do |t|
+      spawn do
+        err : Exception? = nil
+        begin
+          100.times do |i|
+            host = LavinMQ::SNIHost.new("host-#{t}-#{i}.example.com")
+            manager.add_host(host)
+            wildcard = LavinMQ::SNIHost.new("*.sub#{t}-#{i}.example.com")
+            manager.add_host(wildcard)
+          end
+        rescue ex
+          err = ex
+        ensure
+          done.send(err)
+        end
+      end
+    end
+
+    4.times do
+      spawn do
+        err : Exception? = nil
+        begin
+          200.times do |i|
+            manager.get_host("host-0-#{i % 100}.example.com")
+            manager.get_host("a.sub0-#{i % 100}.example.com")
+            manager.get_exact_host("*.sub0-#{i % 100}.example.com")
+            manager.empty?
+          end
+        rescue ex
+          err = ex
+        ensure
+          done.send(err)
+        end
+      end
+    end
+
+    6.times { done.receive.should be_nil }
+    manager.empty?.should be_false
+  end
 end

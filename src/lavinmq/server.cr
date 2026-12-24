@@ -159,52 +159,57 @@ module LavinMQ
       log_size = @config.stats_log_size
       rusage = System.resource_usage
 
-      {% for m in METRICS %}
-        until @{{ m.id }}_log.size < log_size
-          @{{ m.id }}_log.shift
-        end
-        {% if m.id.ends_with? "_time" %}
-          {{ m.id }} = rusage.{{ m.id }}.total_milliseconds.to_i64
-          {{ m.id }}_rate = (({{ m.id }} - @{{ m.id }}) / (interval * 1000)).round(2)
-        {% else %}
-          {{ m.id }} = rusage.{{ m.id }}.to_i64
-          {{ m.id }}_rate = (({{ m.id }} - @{{ m.id }}) / interval).round(2)
+      @stats_lock.synchronize do
+        {% for m in METRICS %}
+          until @{{ m.id }}_log.size < log_size
+            @{{ m.id }}_log.shift
+          end
+          {% if m.id.ends_with? "_time" %}
+            {{ m.id }} = rusage.{{ m.id }}.total_milliseconds.to_i64
+            {{ m.id }}_rate = (({{ m.id }} - @{{ m.id }}) / (interval * 1000)).round(2)
+          {% else %}
+            {{ m.id }} = rusage.{{ m.id }}.to_i64
+            {{ m.id }}_rate = (({{ m.id }} - @{{ m.id }}) / interval).round(2)
+          {% end %}
+          @{{ m.id }}_log.push {{ m.id }}_rate
+          @{{ m.id }} = {{ m.id }}
         {% end %}
-        @{{ m.id }}_log.push {{ m.id }}_rate
-        @{{ m.id }} = {{ m.id }}
-      {% end %}
+      end
 
       # Before the memory stats, which open files, so that publishers are
       # stopped when the disk is about to fill up also while out of file
       # descriptors. statfs needs none.
       begin
         fs_stats = Filesystem.info(@data_dir)
-        until @disk_free_log.size < log_size
-          @disk_free_log.shift
-        end
         disk_free = fs_stats.available.to_i64
-        @disk_free_log.push disk_free
-        @disk_free = disk_free
-
-        until @disk_total_log.size < log_size
-          @disk_total_log.shift
-        end
         disk_total = fs_stats.total.to_i64
-        @disk_total_log.push disk_total
-        @disk_total = disk_total
+        @stats_lock.synchronize do
+          until @disk_free_log.size < log_size
+            @disk_free_log.shift
+          end
+          @disk_free_log.push disk_free
+          @disk_free = disk_free
+
+          until @disk_total_log.size < log_size
+            @disk_total_log.shift
+          end
+          @disk_total_log.push disk_total
+          @disk_total = disk_total
+        end
       rescue File::NotFoundError
         # Ignore when server is closed and deleted already
       end
 
-      until @rss_log.size < log_size
-        @rss_log.shift
-      end
-
       rss = statm_rss(statm) || ps_rss
-      @rss = rss
-      @rss_log.push @rss
-
-      @mem_limit = cgroup_memory_max || System.physical_memory.to_i64
+      mem_limit = cgroup_memory_max || System.physical_memory.to_i64
+      @stats_lock.synchronize do
+        until @rss_log.size < log_size
+          @rss_log.shift
+        end
+        @rss = rss
+        @rss_log.push @rss
+        @mem_limit = mem_limit
+      end
     end
 
     private def stats_loop
@@ -219,15 +224,23 @@ module LavinMQ
         interval = (now - last).total_seconds
         last = now
         begin
-          @stats_collection_duration_seconds_total = Time.measure do
-            @stats_rates_collection_duration_seconds = Time.measure do
+          rates_duration = Time::Span::ZERO
+          system_duration = Time::Span::ZERO
+          total_duration = Time.measure do
+            rates_duration = Time.measure do
               update_stats_rates(interval)
             end
-            @stats_system_collection_duration_seconds = Time.measure do
+            system_duration = Time.measure do
               update_system_metrics(statm, interval)
             end
           end
-          @gc_stats = GC.prof_stats
+          gc_stats = GC.prof_stats
+          @stats_lock.synchronize do
+            @stats_collection_duration_seconds_total = total_duration
+            @stats_rates_collection_duration_seconds = rates_duration
+            @stats_system_collection_duration_seconds = system_duration
+            @gc_stats = gc_stats
+          end
         rescue ex
           # Like when out of file descriptors. The loop has to go on, as it
           # also stops publishers when the disk is about to fill up.
@@ -291,22 +304,56 @@ module LavinMQ
 
     METRICS = {:user_time, :sys_time, :blocks_out, :blocks_in}
 
+    @stats_lock = Mutex.new
+
     {% for m in METRICS %}
       getter {{ m.id }} : Int64
-      getter {{ m.id }}_log = Deque(Float64).new(Config.instance.stats_log_size)
+      @{{ m.id }}_log = Deque(Float64).new(Config.instance.stats_log_size)
+
+      def {{ m.id }}_log : Deque(Float64)
+        @stats_lock.synchronize { @{{ m.id }}_log.dup }
+      end
     {% end %}
     getter mem_limit = 0_i64
     getter rss = 0_i64
-    getter rss_log = Deque(Int64).new(Config.instance.stats_log_size)
+    @rss_log = Deque(Int64).new(Config.instance.stats_log_size)
     getter disk_total = 0_i64
-    getter disk_total_log = Deque(Int64).new(Config.instance.stats_log_size)
+    @disk_total_log = Deque(Int64).new(Config.instance.stats_log_size)
     getter disk_free = 0_i64
-    getter disk_free_log = Deque(Int64).new(Config.instance.stats_log_size)
-    getter stats_collection_duration_seconds_total = Time::Span.new
+    @disk_free_log = Deque(Int64).new(Config.instance.stats_log_size)
+    @stats_collection_duration_seconds_total = Time::Span.new
     getter stats_ticks = 0_u64
-    getter stats_rates_collection_duration_seconds = Time::Span.new
-    getter stats_system_collection_duration_seconds = Time::Span.new
-    getter gc_stats = GC.prof_stats
+    @stats_rates_collection_duration_seconds = Time::Span.new
+    @stats_system_collection_duration_seconds = Time::Span.new
+    @gc_stats = GC.prof_stats
+
+    def rss_log : Deque(Int64)
+      @stats_lock.synchronize { @rss_log.dup }
+    end
+
+    def disk_total_log : Deque(Int64)
+      @stats_lock.synchronize { @disk_total_log.dup }
+    end
+
+    def disk_free_log : Deque(Int64)
+      @stats_lock.synchronize { @disk_free_log.dup }
+    end
+
+    def stats_collection_duration_seconds_total : Time::Span
+      @stats_lock.synchronize { @stats_collection_duration_seconds_total }
+    end
+
+    def stats_rates_collection_duration_seconds : Time::Span
+      @stats_lock.synchronize { @stats_rates_collection_duration_seconds }
+    end
+
+    def stats_system_collection_duration_seconds : Time::Span
+      @stats_lock.synchronize { @stats_system_collection_duration_seconds }
+    end
+
+    def gc_stats : GC::ProfStats
+      @stats_lock.synchronize { @gc_stats }
+    end
 
     private def control_flow!
       if disk_full?

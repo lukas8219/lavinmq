@@ -350,6 +350,124 @@ describe LavinMQ::VHost do
       failures.get.should eq 0
     end
   end
+
+  it "persists concurrent max_connections and max_queues updates cleanly" do
+    with_amqp_server do |s|
+      vhost = s.vhosts["/"]
+      done = Channel(Exception?).new(4)
+      2.times do |i|
+        spawn do
+          err : Exception? = nil
+          begin
+            15.times do |j|
+              if i.even?
+                vhost.max_connections = j + 1
+              else
+                vhost.max_queues = j + 1
+              end
+              vhost.connection_limit_reached?
+              vhost.queue_limit_reached?
+            end
+          rescue ex
+            err = ex
+          ensure
+            done.send(err)
+          end
+        end
+      end
+      2.times { done.receive.should be_nil }
+      limits = JSON.parse(File.read(File.join(vhost.data_dir, "limits.json")))
+      limits["max-connections"].as_i.should eq 15
+      limits["max-queues"].as_i.should eq 15
+    end
+  end
+
+  it "handles concurrent VHostStore and DefinitionsStore operations" do
+    with_amqp_server do |s|
+      vhost = s.vhosts["/"]
+      done = Channel(Exception?).new(8)
+
+      2.times do |t|
+        spawn do
+          err : Exception? = nil
+          begin
+            10.times do |i|
+              name = "v_#{t}_#{i}"
+              s.vhosts.create(name, save: false)
+              s.vhosts.has_key?(name)
+              s.vhosts[name]?
+              s.vhosts.delete(name)
+            end
+          rescue ex
+            err = ex
+          ensure
+            done.send(err)
+          end
+        end
+      end
+
+      2.times do
+        spawn do
+          err : Exception? = nil
+          begin
+            30.times do
+              s.vhosts.each_value(&.name)
+              s.vhosts.values
+              s.vhosts.size
+              s.vhosts.first_value?
+            end
+          rescue ex
+            err = ex
+          ensure
+            done.send(err)
+          end
+        end
+      end
+
+      2.times do |t|
+        spawn do
+          err : Exception? = nil
+          begin
+            20.times do |i|
+              ex_name = "ex_#{t}_#{i}"
+              q_name = "q_#{t}_#{i}"
+              vhost.declare_exchange(ex_name, "direct", false, false, fsync: false)
+              vhost.declare_queue(q_name, false, false, fsync: false)
+              vhost.bind_queue(q_name, ex_name, "rk", fsync: false)
+              vhost.delete_queue(q_name)
+              vhost.delete_exchange(ex_name)
+            end
+          rescue ex
+            err = ex
+          ensure
+            done.send(err)
+          end
+        end
+      end
+
+      2.times do
+        spawn do
+          err : Exception? = nil
+          begin
+            40.times do
+              vhost.exchange?("amq.direct")
+              vhost.each_exchange(&.name)
+              vhost.each_queue(&.name)
+              vhost.exchanges_size
+              vhost.queues_size
+              vhost.exchanges_any? { |k, _| k == "amq.direct" }
+            end
+          rescue ex
+            err = ex
+          ensure
+            done.send(err)
+          end
+        end
+      end
+
+      8.times { done.receive.should be_nil }
+    end
+  end
 end
 
 module VHostSpec

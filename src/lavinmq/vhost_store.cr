@@ -39,66 +39,77 @@ module LavinMQ
 
     def initialize(@data_dir : String, @users : Auth::UserStore, @replicator : Clustering::Replication::Replicator?, @persister : Persister)
       @vhosts = Hash(String, VHost).new
+      @vhosts_lock = Mutex.new
+      @create_lock = Mutex.new
       @save_lock = Mutex.new
       load!
     end
 
     def []?(name : String) : VHost?
-      @vhosts[name]?
+      @vhosts_lock.synchronize { @vhosts[name]? }
     end
 
     def [](name : String) : VHost
-      @vhosts[name]
+      @vhosts_lock.synchronize { @vhosts[name] }
     end
 
     def each_value(& : VHost ->) : Nil
-      @vhosts.each_value { |v| yield v }
+      values.each { |v| yield v }
     end
 
     def has_key?(name : String) : Bool
-      @vhosts.has_key?(name)
+      @vhosts_lock.synchronize { @vhosts.has_key?(name) }
     end
 
     def size : Int32
-      @vhosts.size
+      @vhosts_lock.synchronize { @vhosts.size }
     end
 
     def values : Array(VHost)
-      @vhosts.values
+      @vhosts_lock.synchronize { @vhosts.values }
     end
 
     def first_value? : VHost?
-      @vhosts.first_value?
+      @vhosts_lock.synchronize { @vhosts.first_value? }
     end
 
     def each(&)
-      @vhosts.each do |kv|
+      entries = @vhosts_lock.synchronize { @vhosts.to_a }
+      entries.each do |kv|
         yield kv
       end
     end
 
     def create(name : String, user : Auth::BaseUser = @users.default_user, description = "", tags = Array(String).new(0), save : Bool = true,
                mqtt_default_group : Bool = true)
-      if v = @vhosts[name]?
+      if v = self[name]?
         return v
       end
-      vhost = VHost.new(name, @data_dir, @users, @replicator, @persister, description, tags, mqtt_default_group)
-      Log.info { "Created vhost #{name}" }
-      # Grant the creating user full permissions on the new vhost. Only local
-      # users have stored permissions; OAuth users get theirs from token scopes.
-      if local_user = @users[user.name]?
-        unless local_user.permissions[name]?
-          @users.add_permission(user.name, name, /.*/, /.*/, /.*/, save: save)
+      created = false
+      vhost = @create_lock.synchronize do
+        if existing = self[name]?
+          next existing
         end
+        v = VHost.new(name, @data_dir, @users, @replicator, @persister, description, tags, mqtt_default_group)
+        Log.info { "Created vhost #{name}" }
+        # Grant the creating user full permissions on the new vhost. Only local
+        # users have stored permissions; OAuth users get theirs from token scopes.
+        if local_user = @users[user.name]?
+          unless local_user.find_permission(name)
+            @users.add_permission(user.name, name, /.*/, /.*/, /.*/, save: save)
+          end
+        end
+        @users.add_permission(@users.direct_user, name, /.*/, /.*/, /.*/, save: save)
+        @vhosts_lock.synchronize { @vhosts[name] = v }
+        created = true
+        v
       end
-      @users.add_permission(@users.direct_user, name, /.*/, /.*/, /.*/, save: save)
-      @vhosts[name] = vhost
-      save! if save
+      save! if created && save
       vhost
     end
 
     def delete(name) : VHost?
-      if vhost = @vhosts.delete name
+      if vhost = @vhosts_lock.synchronize { @vhosts.delete(name) }
         Log.info { "Deleting vhost #{name}" }
         @deleted_stats.add(vhost)
         @users.rm_vhost_permissions_for_all(name)
@@ -117,7 +128,7 @@ module LavinMQ
       # which the amqp-client read loop logs as "connection closed unexpectedly".
       # Stopping them first lets each link close cleanly against a live peer.
       WaitGroup.wait do |wg|
-        @vhosts.each_value do |vhost|
+        each_value do |vhost|
           wg.spawn do
             vhost.stop_shovels
             vhost.stop_upstream_links
@@ -128,7 +139,7 @@ module LavinMQ
 
     def close
       WaitGroup.wait do |wg|
-        @vhosts.each_value do |vhost|
+        each_value do |vhost|
           wg.spawn { vhost.close }
         end
       end
@@ -136,7 +147,7 @@ module LavinMQ
 
     def to_json(json : JSON::Builder)
       json.array do
-        @vhosts.each_value do |vhost|
+        each_value do |vhost|
           vhost.to_json(json)
         end
       end
@@ -151,7 +162,8 @@ module LavinMQ
             name = vhost["name"].as_s
             tags = vhost["tags"]?.try(&.as_a.map(&.to_s)) || [] of String
             description = vhost["description"]?.try &.as_s || ""
-            @vhosts[name] = VHost.new(name, @data_dir, @users, @replicator, @persister, description, tags)
+            v = VHost.new(name, @data_dir, @users, @replicator, @persister, description, tags)
+            @vhosts_lock.synchronize { @vhosts[name] = v }
             @users.add_permission(@users.direct_user, name, /.*/, /.*/, /.*/)
           end
           @replicator.try &.register_file(f)
@@ -161,7 +173,7 @@ module LavinMQ
         create("/")
       end
       # Wait for vhosts to be loaded ("not closed")
-      @vhosts.each_value &.closed.when_false.receive
+      each_value &.closed.when_false.receive
       Log.debug { "#{size} vhosts loaded" }
     rescue ex
       Log.error(exception: ex) { "Failed to load vhosts" }

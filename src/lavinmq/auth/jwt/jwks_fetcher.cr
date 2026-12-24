@@ -56,10 +56,11 @@ module LavinMQ
         ON_DEMAND_FETCH_COOLDOWN = 30.seconds
 
         getter public_keys : PublicKeys
-        getter oidc_config : OIDCConfiguration?
         getter issuer_url : String
         # Used when the JWKS response has no max-age, so a change applies at the next refresh
         property default_cache_ttl : Time::Span
+        @oidc_config : OIDCConfiguration?
+        @oidc_config_lock = Mutex.new
         @stopped = BoolChannel.new(false)
         @fetch_lock = Mutex.new
         @last_failed_fetch : Time?
@@ -67,6 +68,10 @@ module LavinMQ
         def initialize(issuer_url : URI, @default_cache_ttl : Time::Span)
           @issuer_url = issuer_url.to_s.chomp("/")
           @public_keys = PublicKeys.new
+        end
+
+        def oidc_config : OIDCConfiguration?
+          @oidc_config_lock.synchronize { @oidc_config }
         end
 
         def cleanup
@@ -148,7 +153,7 @@ module LavinMQ
             raise "OIDC issuer mismatch: expected #{@issuer_url}, got #{oidc_issuer}"
           end
 
-          @oidc_config = oidc_config
+          @oidc_config_lock.synchronize { @oidc_config = oidc_config }
           oidc_config
         end
 
@@ -184,7 +189,7 @@ module LavinMQ
           if cache_control = headers["Cache-Control"]?
             if match = cache_control.match(/max-age=(\d+)/)
               # JWKS header overrides lavinmq config
-              return match[1].to_i.seconds
+              return match[1].to_i?.try(&.seconds) || @default_cache_ttl
             end
           end
           @default_cache_ttl

@@ -1672,3 +1672,99 @@ describe "Running out of file descriptors" do
     client.try &.close
   end
 end
+
+describe "Server stats concurrency safety" do
+  it "handles concurrent update_system_metrics and stats/log reads" do
+    with_amqp_server do |s|
+      done = Channel(Exception?).new(4)
+      2.times do
+        spawn do
+          err : Exception? = nil
+          begin
+            20.times { s.update_system_metrics(nil, 0.1) }
+          rescue ex
+            err = ex
+          ensure
+            done.send(err)
+          end
+        end
+      end
+      2.times do
+        spawn do
+          err : Exception? = nil
+          begin
+            40.times do
+              s.rss_log.to_a
+              s.disk_free_log.to_a
+              s.disk_total_log.to_a
+              s.user_time_log.to_a
+              s.sys_time_log.to_a
+              s.blocks_in_log.to_a
+              s.blocks_out_log.to_a
+              s.stats_collection_duration_seconds_total
+              s.stats_rates_collection_duration_seconds
+              s.stats_system_collection_duration_seconds
+              s.gc_stats
+            end
+          rescue ex
+            err = ex
+          ensure
+            done.send(err)
+          end
+        end
+      end
+      4.times { done.receive.should be_nil }
+    end
+  end
+
+  it "handles concurrent DirectReplyConsumerStore operations" do
+    with_amqp_server do |s|
+      with_channel(s) do |_ch|
+        ch_internal : LavinMQ::Client::Channel? = nil
+        wait_for do
+          s.vhosts["/"].connections.first?.try do |conn|
+            conn.each_channel { |c| ch_internal = c }
+          end
+          !ch_internal.nil?
+        end
+        ch_ref = ch_internal.not_nil!
+        store = LavinMQ::DirectReplyConsumerStore.new
+        done = Channel(Exception?).new(4)
+        2.times do |t|
+          spawn do
+            err : Exception? = nil
+            begin
+              100.times do |i|
+                tag = "c_#{t}_#{i}"
+                store[tag] = ch_ref
+                store.has_key?(tag)
+                store[tag]?
+                store.delete(tag)
+              end
+            rescue ex
+              err = ex
+            ensure
+              done.send(err)
+            end
+          end
+        end
+        2.times do
+          spawn do
+            err : Exception? = nil
+            begin
+              200.times do |i|
+                store["c_0_#{i % 100}"]?
+                store.has_key?("c_1_#{i % 100}")
+              end
+            rescue ex
+              err = ex
+            ensure
+              done.send(err)
+            end
+          end
+        end
+        4.times { done.receive.should be_nil }
+      end
+    end
+  end
+end

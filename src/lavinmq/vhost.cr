@@ -85,8 +85,19 @@ module LavinMQ
     # before definitions replay; entries are sessions and x-mqtt-topic exchanges.
     getter mqtt_subscription_tree = MQTT::Subscriptions.new
     getter closed = BoolChannel.new(true)
-    getter max_connections : Int32?
-    getter max_queues : Int32?
+
+    @max_connections : Int32?
+    @max_queues : Int32?
+    @limits_lock = Mutex.new
+    @limits_save_lock = Mutex.new
+
+    def max_connections : Int32?
+      @limits_lock.synchronize { @max_connections }
+    end
+
+    def max_queues : Int32?
+      @limits_lock.synchronize { @max_queues }
+    end
 
     # Set by the server's disk space monitor, read by every publishing client
     @flow = Atomic(Bool).new(true)
@@ -320,44 +331,50 @@ module LavinMQ
 
     def max_connections=(value : Int32?) : Nil
       value = nil if value && value < 0
-      @max_connections = value
+      @limits_lock.synchronize { @max_connections = value }
       store_limits
     end
 
     def connection_limit_reached? : Bool
-      @max_connections.try { |max| connections_size >= max } || false
+      max_connections.try { |max| connections_size >= max } || false
     end
 
     def max_queues=(value : Int32?) : Nil
       value = nil if value && value < 0
-      @max_queues = value
+      @limits_lock.synchronize { @max_queues = value }
       store_limits
     end
 
     def queue_limit_reached? : Bool
-      @max_queues.try { |max| definitions.queues_size + definitions.sessions_size >= max } || false
+      max_queues.try { |max| definitions.queues_size + definitions.sessions_size >= max } || false
     end
 
     private def load_limits
       File.open(File.join(@data_dir, "limits.json")) do |f|
         limits = JSON.parse(f)
-        @max_queues = limits["max-queues"]?.try &.as_i?
-        @max_connections = limits["max-connections"]?.try &.as_i?
+        @limits_lock.synchronize do
+          @max_queues = limits["max-queues"]?.try &.as_i?
+          @max_connections = limits["max-connections"]?.try &.as_i?
+        end
         @replicator.try &.register_file(f)
       end
     rescue File::NotFoundError
     end
 
     private def store_limits
-      File.open(File.join(@data_dir, "limits.json"), "w") do |f|
-        JSON.build(f) do |json|
-          json.object do
-            json.field "max-queues", @max_queues if @max_queues
-            json.field "max-connections", @max_connections if @max_connections
+      path = File.join(@data_dir, "limits.json")
+      @limits_save_lock.synchronize do
+        max_q, max_c = @limits_lock.synchronize { {@max_queues, @max_connections} }
+        FileSystem.replace(path) do |f|
+          JSON.build(f) do |json|
+            json.object do
+              json.field "max-queues", max_q if max_q
+              json.field "max-connections", max_c if max_c
+            end
           end
         end
       end
-      @replicator.try &.replace_file(File.join(@data_dir, "limits.json"))
+      @replicator.try &.replace_file(path)
     end
 
     def to_s(io : IO) : Nil

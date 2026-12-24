@@ -19,8 +19,15 @@ module LavinMQ
         end
 
         def verify(password : Bytes) : Bool
+          return false if password.bytesize > Crypto::Bcrypt::PASSWORD_RANGE.end
           saltb = Crypto::Bcrypt::Base64.decode(salt, Crypto::Bcrypt::SALT_SIZE)
-          passwordb = password.to_unsafe.to_slice(password.bytesize + 1).clone # include leading 0
+          if password.bytesize < Crypto::Bcrypt::PASSWORD_RANGE.end
+            # Avoid reading past the end of non-NUL-terminated Bytes slices.
+            passwordb = Bytes.new(password.bytesize + 1)
+            password.copy_to(passwordb)
+          else
+            passwordb = password
+          end
           hashed_password = Crypto::Bcrypt.new(passwordb, saltb, cost)
           hashed_password_digest = Crypto::Bcrypt::Base64.encode(hashed_password.digest, hashed_password.digest.size - 1)
           Crypto::Subtle.constant_time_compare(@digest, hashed_password_digest)

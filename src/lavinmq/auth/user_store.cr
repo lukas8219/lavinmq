@@ -14,6 +14,7 @@ module LavinMQ
       end
 
       @save_lock = Mutex.new
+      @users_lock = Mutex.new
 
       def initialize(@data_dir : String, @replicator : Clustering::Replication::Replicator?)
         @users = Hash(String, User).new
@@ -21,38 +22,48 @@ module LavinMQ
       end
 
       def []?(name : String) : User?
-        @users[name]?
+        @users_lock.synchronize { @users[name]? }
       end
 
       def [](name : String) : User
-        @users[name]
+        @users_lock.synchronize { @users[name] }
       end
 
       def each_value(& : User ->) : Nil
-        @users.each_value { |u| yield u }
+        users = @users_lock.synchronize { @users.values }
+        users.each { |u| yield u }
       end
 
       def size : Int32
-        @users.size
+        @users_lock.synchronize { @users.size }
       end
 
       def values : Array(User)
-        @users.values
+        @users_lock.synchronize { @users.values }
       end
 
       def each(&)
-        @users.each do |kv|
+        entries = @users_lock.synchronize { @users.to_a }
+        entries.each do |kv|
           yield kv
         end
       end
 
       # Adds a user to the use store
       def create(name, password, tags = Array(Tag).new, save = true)
-        if user = @users[name]?
+        if user = self[name]?
           return user
         end
         user = User.create(name, password, "SHA256", tags)
-        @users[name] = user
+        existing = @users_lock.synchronize do
+          if u = @users[name]?
+            u
+          else
+            @users[name] = user
+            nil
+          end
+        end
+        return existing if existing
         Log.info { "Created user=#{name}" }
         save! if save
         user
@@ -60,7 +71,7 @@ module LavinMQ
 
       def add(name, password_hash, password_algorithm, tags = Array(Tag).new, save = true)
         user = User.new(name, password_hash, password_algorithm, tags)
-        @users[name] = user
+        @users_lock.synchronize { @users[name] = user }
         save! if save
         user
       end
@@ -71,18 +82,17 @@ module LavinMQ
 
       def add_permission(user, vhost, config, read, write, save = true)
         perm = {config: config, read: read, write: write}
-        if @users[user].permissions[vhost]? && @users[user].permissions[vhost] == perm
-          return perm
-        end
-        @users[user].permissions[vhost] = perm
-        @users[user].clear_permissions_cache
+        u = self[user]
+        return perm unless u.set_permission(vhost, perm)
+        u.clear_permissions_cache
         save! if save
         perm
       end
 
       def rm_permission(user, vhost)
-        if perm = @users[user].permissions.delete vhost
-          @users[user].clear_permissions_cache
+        u = self[user]
+        if perm = u.delete_permission(vhost)
+          u.clear_permissions_cache
           Log.info { "Removed permissions for user=#{user} on vhost=#{vhost}" }
           save!
           perm
@@ -90,8 +100,8 @@ module LavinMQ
       end
 
       def rm_vhost_permissions_for_all(vhost)
-        @users.each_value do |user|
-          user.permissions.delete(vhost)
+        values.each do |user|
+          user.delete_permission(vhost)
           user.clear_permissions_cache
         end
         save!
@@ -99,8 +109,8 @@ module LavinMQ
 
       def delete(name, save = true) : User?
         return if name == DIRECT_USER
-        if user = @users.delete name
-          user.permissions.clear
+        if user = @users_lock.synchronize { @users.delete(name) }
+          user.clear_permissions
           user.clear_permissions_cache
           Log.info { "Deleted user=#{name}" }
           save! if save
@@ -109,12 +119,13 @@ module LavinMQ
       end
 
       def default_user : User
-        @users.each_value do |u|
+        users = values
+        users.each do |u|
           if u.tags.includes?(Tag::Administrator) && !u.hidden?
             return u
           end
         end
-        @users.each_value do |u|
+        users.each do |u|
           if u.tags.includes?(Tag::Administrator)
             return u
           end
@@ -132,7 +143,7 @@ module LavinMQ
       end
 
       def direct_user
-        @users[DIRECT_USER]
+        self[DIRECT_USER]
       end
 
       private def load!
@@ -141,7 +152,7 @@ module LavinMQ
           Log.debug { "Loading users from file" }
           File.open(path) do |f|
             Array(User).from_json(f) do |user|
-              @users[user.name] = user
+              @users_lock.synchronize { @users[user.name] = user }
             end
             @replicator.try &.register_file f
           end
@@ -163,9 +174,9 @@ module LavinMQ
       end
 
       private def create_direct_user
-        @users[DIRECT_USER] = User.create_hidden_user(DIRECT_USER)
-        perm = {config: /.*/, read: /.*/, write: /.*/}
-        @users[DIRECT_USER].permissions["/"] = perm
+        direct = User.create_hidden_user(DIRECT_USER)
+        direct.set_permission("/", {config: /.*/, read: /.*/, write: /.*/})
+        @users_lock.synchronize { @users[DIRECT_USER] = direct }
       end
 
       def save!

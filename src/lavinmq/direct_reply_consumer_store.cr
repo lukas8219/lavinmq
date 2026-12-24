@@ -4,22 +4,23 @@ module LavinMQ
   class DirectReplyConsumerStore
     def initialize
       @consumers = Hash(String, Client::Channel).new
+      @lock = Mutex.new
     end
 
     def []?(consumer_tag : String) : Client::Channel?
-      @consumers[consumer_tag]?
+      @lock.synchronize { @consumers[consumer_tag]? }
     end
 
     def []=(consumer_tag : String, channel : Client::Channel) : Client::Channel
-      @consumers[consumer_tag] = channel
+      @lock.synchronize { @consumers[consumer_tag] = channel }
     end
 
     def delete(consumer_tag : String) : Client::Channel?
-      @consumers.delete(consumer_tag)
+      @lock.synchronize { @consumers.delete(consumer_tag) }
     end
 
     def has_key?(consumer_tag : String) : Bool
-      @consumers.has_key?(consumer_tag)
+      @lock.synchronize { @consumers.has_key?(consumer_tag) }
     end
   end
 end

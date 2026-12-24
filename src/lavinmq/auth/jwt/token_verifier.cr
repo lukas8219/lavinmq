@@ -36,18 +36,22 @@ module LavinMQ
         Log = LavinMQ::Log.for "oauth2"
 
         # Everything a verification depends on. A verification reads @state
-        # once, so each token is checked entirely against either the old or the
-        # new provider settings, even when ensure_keys blocks while a reload
-        # runs. State is a struct: swapping it is a multi-word write, which is
-        # safe only because it doesn't yield and auth runs on the
-        # single-threaded default context.
-        private record State, provider : OAuthProviderConfig, parser : TokenParser,
-          fetcher : JWKSFetcher, expected_issuer : String do
-          def self.new(provider : OAuthProviderConfig, fetcher : JWKSFetcher)
-            new(provider, TokenParser.new(provider), fetcher, provider.issuer_url.to_s.chomp("/"))
+        # once under @state_lock, so each token is checked entirely against
+        # either the old or the new provider settings, even when ensure_keys
+        # blocks while a reload runs.
+        private class State
+          getter provider : OAuthProviderConfig
+          getter parser : TokenParser
+          getter fetcher : JWKSFetcher
+          getter expected_issuer : String
+
+          def initialize(@provider : OAuthProviderConfig, @fetcher : JWKSFetcher)
+            @parser = TokenParser.new(@provider)
+            @expected_issuer = @provider.issuer_url.to_s.chomp("/")
           end
         end
 
+        @state_lock = Mutex.new
         @disabled = false
 
         def initialize(provider : OAuthProviderConfig, fetcher : JWKSFetcher)
@@ -55,7 +59,7 @@ module LavinMQ
         end
 
         def fetcher : JWKSFetcher
-          @state.fetcher
+          @state_lock.synchronize { @state.fetcher }
         end
 
         # Applies reloaded provider settings. The issuer is bound to the
@@ -65,46 +69,59 @@ module LavinMQ
         # hold it for UpdateSecret. Without a provider (the issuer was removed
         # from the config) the current settings are kept.
         def reload(provider : OAuthProviderConfig?) : Nil
-          state = @state
+          state = @state_lock.synchronize { @state }
           unless provider
             Log.warn { "oauth issuer removed from the config, keeping the current OAuth settings" }
             return
           end
           if provider.issuer_url.to_s.chomp("/") == state.fetcher.issuer_url
             state.fetcher.default_cache_ttl = provider.jwks_cache_ttl
-            @state = State.new(provider, state.fetcher)
+            new_state = State.new(provider, state.fetcher)
+            @state_lock.synchronize { @state = new_state }
             return
           end
           Log.info { "OAuth issuer changed, refetching JWKS from #{provider.issuer_url}" }
           fetcher = JWKSFetcher.new(provider.issuer_url, provider.jwks_cache_ttl)
           fetcher.start_refresh_loop
-          @state = State.new(provider, fetcher)
-          state.fetcher.cleanup
+          new_state = State.new(provider, fetcher)
+          old_fetcher = @state_lock.synchronize do
+            prev = @state.fetcher
+            @state = new_state
+            prev
+          end
+          old_fetcher.cleanup
         end
 
         def parse_token(token : String) : TokenClaim
-          state = @state
+          state = @state_lock.synchronize { @state }
           state.parser.parse(verify_token(token, state))
         end
 
         # Stops the JWKS fetcher and rejects all tokens from now on, e.g. token
         # refreshes from connections authenticated before OAuth was disabled.
         def disable : Nil
-          @disabled = true
-          @state.fetcher.cleanup
+          fetcher = @state_lock.synchronize do
+            @disabled = true
+            @state.fetcher
+          end
+          fetcher.cleanup
         end
 
         def verify_token(token : String) : Token
-          verify_token(token, @state)
+          verify_token(token, @state_lock.synchronize { @state })
+        end
+
+        private def disabled? : Bool
+          @state_lock.synchronize { @disabled }
         end
 
         private def verify_token(token : String, state : State) : Token
-          raise JWT::VerificationError.new("OAuth authentication is disabled") if @disabled
+          raise JWT::VerificationError.new("OAuth authentication is disabled") if disabled?
           prevalidate_token(token)
           # After prevalidation so malformed tokens can't trigger network fetches
           state.fetcher.ensure_keys
           # ensure_keys can block on a fetch, during which OAuth may be disabled
-          raise JWT::VerificationError.new("OAuth authentication is disabled") if @disabled
+          raise JWT::VerificationError.new("OAuth authentication is disabled") if disabled?
           verified_token = state.fetcher.public_keys.decode(token)
           payload = verified_token.payload
           validate_issuer(payload, state.expected_issuer)
@@ -126,22 +143,28 @@ module LavinMQ
           payload = JWT::Payload.from_json(payload_str)
           exp = payload.exp
           raise JWT::DecodeError.new("Missing exp claim in token") unless exp
-          raise JWT::VerificationError.new("Token has expired") if Time.unix(exp) <= RoughTime.utc
+          raise JWT::VerificationError.new("Token has expired") if unix_time(exp, "exp") <= RoughTime.utc
 
           # Validate iat (Issued At) - reject tokens issued in the future
           # Allow 200ms tolerance for clock skew between the issuer and us
           if iat = payload.iat
-            raise JWT::DecodeError.new("Token issued in the future") if Time.unix(iat) > RoughTime.utc + 0.2.seconds
+            raise JWT::DecodeError.new("Token issued in the future") if unix_time(iat, "iat") > RoughTime.utc + 0.2.seconds
           end
 
           # Validate nbf (Not Before) - RFC 7519 Section 4.1.5:
           # "if the 'nbf' claim is present... the JWT MUST NOT be accepted for processing"
           if nbf = payload.nbf
-            raise JWT::DecodeError.new("Token not yet valid") if Time.unix(nbf) > RoughTime.utc
+            raise JWT::DecodeError.new("Token not yet valid") if unix_time(nbf, "nbf") > RoughTime.utc
           end
         end
 
-        protected def validate_issuer(payload : JWT::Payload, expected_issuer = @state.expected_issuer)
+        private def unix_time(seconds : Int64, claim : String) : Time
+          Time.unix(seconds)
+        rescue OverflowError | ArgumentError
+          raise JWT::DecodeError.new("Invalid #{claim} claim in token")
+        end
+
+        protected def validate_issuer(payload : JWT::Payload, expected_issuer = @state_lock.synchronize { @state.expected_issuer })
           issuer = payload.iss
           raise JWT::DecodeError.new("Missing or invalid iss claim in token") unless issuer
 

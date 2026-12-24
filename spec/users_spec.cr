@@ -663,3 +663,146 @@ describe LavinMQ::Tag do
                   LavinMQ::Tag::Management, LavinMQ::Tag::PolicyMaker]
   end
 end
+
+describe LavinMQ::Auth::Password::BcryptPassword do
+  it "verifies non-NUL-terminated Bytes slices without reading past slice bounds" do
+    pw = LavinMQ::Auth::Password::BcryptPassword.create("secret", cost: 4)
+    buf = "secretTRAILING".to_slice
+    pw.verify(buf[0, 6]).should be_true
+    pw.verify(buf[0, 5]).should be_false
+  end
+
+  it "verifies 72-byte passwords and rejects passwords longer than 72 bytes" do
+    p72 = "a" * 72
+    pw = LavinMQ::Auth::Password::BcryptPassword.create(p72, cost: 4)
+    pw.verify(p72.to_slice).should be_true
+    pw.verify(("a" * 73).to_slice).should be_false
+  end
+end
+
+describe "Auth concurrency safety" do
+  it "handles concurrent UserStore, User, and PermissionCache operations" do
+    with_datadir do |data_dir|
+      store = LavinMQ::Auth::UserStore.new(data_dir, nil)
+      user = store.create("concurrent", "secret", save: false)
+      cache = LavinMQ::Auth::PermissionCache.new
+      errors = Channel(Exception?).new(16)
+
+      4.times do |t|
+        spawn do
+          err : Exception? = nil
+          begin
+            50.times do |i|
+              name = "u_#{t}_#{i}"
+              store.create(name, "pw", save: false)
+              store.add_permission(name, "/", /.*/, /.*/, /.*/, save: false)
+              store[name]?.try &.permissions_details
+              store[name]?.try &.details_tuple
+              store.delete(name, save: false)
+            end
+          rescue ex
+            err = ex
+          ensure
+            errors.send(err)
+          end
+        end
+      end
+
+      4.times do
+        spawn do
+          err : Exception? = nil
+          begin
+            100.times do |i|
+              store.each_value { |u| u.find_permission("/") }
+              store.values
+              store.size
+              user.set_permission("/v#{i % 4}", {config: /.*/, read: /.*/, write: i.even? ? /.*/ : /^$/})
+              user.clear_permissions_cache
+              user.can_write?("/v#{i % 4}", "ex", cache)
+              user.permissions_details
+              user.details_tuple
+              user.password
+            end
+          rescue ex
+            err = ex
+          ensure
+            errors.send(err)
+          end
+        end
+      end
+
+      8.times { errors.receive.should be_nil }
+    end
+  end
+
+  it "rejects overflowing JWT exp timestamps with DecodeError and handles concurrent reload" do
+    provider = LavinMQ::OAuthProviderConfig.new(URI.parse("https://issuer.example.com"))
+    fetcher = LavinMQ::Auth::JWT::JWKSFetcher.new(provider.issuer_url, provider.jwks_cache_ttl)
+    verifier = LavinMQ::Auth::JWT::TokenVerifier.new(provider, fetcher)
+
+    header = Base64.urlsafe_encode(%({"alg":"RS256","typ":"JWT","kid":"k1"}), padding: false)
+    payload = Base64.urlsafe_encode(%({"exp":9223372036854775807,"iss":"https://issuer.example.com"}), padding: false)
+    token = "#{header}.#{payload}.sig"
+    expect_raises(LavinMQ::Auth::JWT::DecodeError, /Invalid exp claim/) do
+      verifier.verify_token(token)
+    end
+
+    errors = Channel(Exception?).new(4)
+    2.times do
+      spawn do
+        err : Exception? = nil
+        begin
+          50.times { verifier.reload(provider) }
+        rescue ex
+          err = ex
+        ensure
+          errors.send(err)
+        end
+      end
+    end
+    2.times do
+      spawn do
+        err : Exception? = nil
+        begin
+          50.times do
+            verifier.fetcher
+            begin
+              verifier.verify_token("not-a-jwt")
+            rescue LavinMQ::Auth::JWT::PasswordFormatError
+            end
+          end
+        rescue ex
+          err = ex
+        ensure
+          errors.send(err)
+        end
+      end
+    end
+    4.times { errors.receive.should be_nil }
+  end
+
+  it "falls back to default_cache_ttl on overflowing Cache-Control max-age" do
+    server = HTTP::Server.new do |ctx|
+      case ctx.request.path
+      when "/.well-known/openid-configuration"
+        base = "http://127.0.0.1:#{ctx.request.headers["Host"].split(':').last}"
+        ctx.response.content_type = "application/json"
+        ctx.response.print %({"issuer":"#{base}","jwks_uri":"#{base}/jwks"})
+      when "/jwks"
+        ctx.response.content_type = "application/json"
+        ctx.response.headers["Cache-Control"] = "max-age=99999999999999999999"
+        ctx.response.print %({"keys":[]})
+      end
+    end
+    addr = server.bind_tcp("127.0.0.1", 0)
+    spawn { server.listen }
+    begin
+      fetcher = LavinMQ::Auth::JWT::JWKSFetcher.new(URI.parse("http://127.0.0.1:#{addr.port}"), 42.seconds)
+      result = fetcher.fetch_jwks
+      result.ttl.should eq 42.seconds
+      fetcher.oidc_config.should_not be_nil
+    ensure
+      server.close
+    end
+  end
+end

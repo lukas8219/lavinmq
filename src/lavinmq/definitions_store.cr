@@ -24,6 +24,7 @@ module LavinMQ
       @exchanges = Hash(String, Exchange).new
       @queues = Hash(String, AMQP::Queue).new
       @sessions = Hash(String, MQTT::Session).new
+      @collections_lock = Mutex.new
       @mqtt_exchange = MQTT::Exchange.new(@vhost, MQTT::EXCHANGE)
       @exchanges[MQTT::EXCHANGE] = @mqtt_exchange
       @definitions_lock = Mutex.new(:reentrant)
@@ -58,31 +59,32 @@ module LavinMQ
     # Exchange accessors
 
     def exchange?(name : String) : Exchange?
-      @exchanges[name]?
+      @collections_lock.synchronize { @exchanges[name]? }
     end
 
     def exchange(name : String) : Exchange
-      @exchanges[name]
+      @collections_lock.synchronize { @exchanges[name] }
     end
 
     def exchange_exists?(name : String) : Bool
-      @exchanges.has_key?(name)
+      @collections_lock.synchronize { @exchanges.has_key?(name) }
     end
 
     def each_exchange(& : Exchange ->) : Nil
-      @exchanges.each_value { |v| yield v }
+      exchanges.each { |v| yield v }
     end
 
     def exchanges : Array(Exchange)
-      @exchanges.values
+      @collections_lock.synchronize { @exchanges.values }
     end
 
     def exchanges_size : Int32
-      @exchanges.size
+      @collections_lock.synchronize { @exchanges.size }
     end
 
     def exchanges_any?(& : {String, Exchange} -> Bool) : Bool
-      @exchanges.any? { |kv| yield kv }
+      entries = @collections_lock.synchronize { @exchanges.to_a }
+      entries.any? { |kv| yield kv }
     end
 
     # Insert a pre-built exchange (e.g. MQTT or other internal types that
@@ -91,34 +93,34 @@ module LavinMQ
     # persistence and event ticks since these aren't replayed from frames.
     def register_exchange(exchange : Exchange) : Nil
       @definitions_lock.synchronize do
-        @exchanges[exchange.name] = exchange
+        @collections_lock.synchronize { @exchanges[exchange.name] = exchange }
       end
     end
 
     # Queue accessors
 
     def queue?(name : String) : AMQP::Queue?
-      @queues[name]?
+      @collections_lock.synchronize { @queues[name]? }
     end
 
     def queue(name : String) : AMQP::Queue
-      @queues[name]
+      @collections_lock.synchronize { @queues[name] }
     end
 
     def queue_exists?(name : String) : Bool
-      @queues.has_key?(name)
+      @collections_lock.synchronize { @queues.has_key?(name) }
     end
 
     def each_queue(& : AMQP::Queue ->) : Nil
-      @queues.each_value { |v| yield v }
+      queues.each { |v| yield v }
     end
 
     def queues : Array(AMQP::Queue)
-      @queues.values
+      @collections_lock.synchronize { @queues.values }
     end
 
     def queues_size : Int32
-      @queues.size
+      @collections_lock.synchronize { @queues.size }
     end
 
     # Insert a pre-built queue (e.g. DelayedExchangeQueue) that
@@ -128,7 +130,7 @@ module LavinMQ
     # replayed from frames.
     def register_queue(queue : AMQP::Queue) : Nil
       @definitions_lock.synchronize do
-        @queues[queue.name] = queue
+        @collections_lock.synchronize { @queues[queue.name] = queue }
       end
     end
 
@@ -137,7 +139,7 @@ module LavinMQ
     end
 
     def queues_clear : Nil
-      @queues.clear
+      @collections_lock.synchronize { @queues.clear }
     end
 
     # Session accessors
@@ -145,7 +147,7 @@ module LavinMQ
     def register_session(session : MQTT::Session, fsync = true) : Bool
       @definitions_lock.synchronize do
         name = session.name
-        return false if @queues.has_key?(name) || @sessions.has_key?(name)
+        return false if queue_or_session?(name)
         # Registrations can wait for replication before they count toward the limit.
         if @vhost.queue_limit_reached?
           raise MQTT::Sessions::LimitReached.new("queue limit (#{@vhost.max_queues}) reached in vhost \"#{@vhost.name}\"")
@@ -156,7 +158,7 @@ module LavinMQ
           store_definition(AMQP::Frame::Queue::Declare.new(0_u16, 0_u16, name, false, true, false,
             session.auto_delete?, false, MQTT::Session::ARGUMENTS), fsync: fsync)
         end
-        @sessions[name] = session
+        @collections_lock.synchronize { @sessions[name] = session }
         @vhost.apply_policies([session] of Queue)
         @vhost.event_tick(EventType::QueueDeclared)
       end
@@ -164,31 +166,31 @@ module LavinMQ
     end
 
     def session?(name : String) : MQTT::Session?
-      @sessions[name]?
+      @collections_lock.synchronize { @sessions[name]? }
     end
 
     def session(name : String) : MQTT::Session
-      @sessions[name]
+      @collections_lock.synchronize { @sessions[name] }
     end
 
     def session_exists?(name : String) : Bool
-      @sessions.has_key?(name)
+      @collections_lock.synchronize { @sessions.has_key?(name) }
     end
 
     def each_session(& : MQTT::Session ->) : Nil
-      @sessions.each_value { |v| yield v }
+      sessions.each { |v| yield v }
     end
 
     def sessions : Array(MQTT::Session)
-      @sessions.values
+      @collections_lock.synchronize { @sessions.values }
     end
 
     def sessions_size : Int32
-      @sessions.size
+      @collections_lock.synchronize { @sessions.size }
     end
 
     def sessions_clear : Nil
-      @sessions.clear
+      @collections_lock.synchronize { @sessions.clear }
     end
 
     def declare_exchange(f : AMQP::Frame::Exchange::Declare, *, fsync = true) : Bool
@@ -202,9 +204,9 @@ module LavinMQ
 
     def delete_exchange(f : AMQP::Frame::Exchange::Delete) : Bool
       @definitions_lock.synchronize do
-        x = @exchanges.delete(f.exchange_name) || return false
+        x = @collections_lock.synchronize { @exchanges.delete(f.exchange_name) } || return false
         unless @vhost.closed?
-          @exchanges.each_value do |ex|
+          exchanges.each do |ex|
             ex.bindings_details.each do |binding|
               next unless binding.destination == x
               ex.unbind(x, binding.routing_key, binding.arguments)
@@ -219,8 +221,8 @@ module LavinMQ
 
     def bind_exchange(f : AMQP::Frame::Exchange::Bind, *, fsync = true) : Bool
       @definitions_lock.synchronize do
-        src = @exchanges[f.source]? || return false
-        dst = @exchanges[f.destination]? || return false
+        src = exchange?(f.source) || return false
+        dst = exchange?(f.destination) || return false
         if dst.is_a?(AMQP::MqttTopicExchange)
           raise Error::PreconditionFailed.new("Exchange '#{dst.name}' of type x-mqtt-topic only receives MQTT publishes and cannot be a binding destination")
         end
@@ -232,8 +234,8 @@ module LavinMQ
 
     def unbind_exchange(f : AMQP::Frame::Exchange::Unbind) : Bool
       @definitions_lock.synchronize do
-        src = @exchanges[f.source]? || return false
-        dst = @exchanges[f.destination]? || return false
+        src = exchange?(f.source) || return false
+        dst = exchange?(f.destination) || return false
         return false unless src.unbind(dst, f.routing_key, f.arguments)
         store_definition(f, dirty: true) if src.durable? && dst.durable?
         true
@@ -254,7 +256,7 @@ module LavinMQ
 
     def delete_queue(f : AMQP::Frame::Queue::Delete) : Bool
       @definitions_lock.synchronize do
-        q = @queues.delete(f.queue_name) || @sessions.delete(f.queue_name) || return false
+        q = @collections_lock.synchronize { @queues.delete(f.queue_name) || @sessions.delete(f.queue_name) } || return false
         unless @vhost.closed?
           if q.is_a?(MQTT::Session)
             # Only the MQTT exchange binds a session, and the session
@@ -262,7 +264,7 @@ module LavinMQ
             # disconnect does, doesn't walk every binding in the vhost
             @mqtt_exchange.unbind_all(q)
           else
-            @exchanges.each_value do |ex|
+            exchanges.each do |ex|
               ex.bindings_details.each do |binding|
                 next unless binding.destination == q
                 ex.unbind(q, binding.routing_key, binding.arguments)
@@ -287,8 +289,8 @@ module LavinMQ
 
     def bind_queue(f : AMQP::Frame::Queue::Bind, *, fsync = true) : Bool
       @definitions_lock.synchronize do
-        x = @exchanges[f.exchange_name]? || return false
-        q = @queues[f.queue_name]? || @sessions[f.queue_name]? || return false
+        x = exchange?(f.exchange_name) || return false
+        q = @collections_lock.synchronize { @queues[f.queue_name]? || @sessions[f.queue_name]? } || return false
         replacing = q.is_a?(MQTT::Session) && q.subscribed?(f.routing_key)
         return false unless x.bind(q, f.routing_key, f.arguments)
         store_definition(f, dirty: replacing, fsync: fsync) if persist_binding?(x, q)
@@ -298,8 +300,8 @@ module LavinMQ
 
     def unbind_queue(f : AMQP::Frame::Queue::Unbind) : Bool
       @definitions_lock.synchronize do
-        x = @exchanges[f.exchange_name]? || return false
-        q = @queues[f.queue_name]? || @sessions[f.queue_name]? || return false
+        x = exchange?(f.exchange_name) || return false
+        q = @collections_lock.synchronize { @queues[f.queue_name]? || @sessions[f.queue_name]? } || return false
         return false unless x.unbind(q, f.routing_key, f.arguments)
         if persist_binding?(x, q)
           store_unbinds_for_other_qos(f) if q.is_a?(MQTT::Session)
@@ -319,25 +321,27 @@ module LavinMQ
     end
 
     private def queue_or_session?(name : String) : Bool
-      @queues.has_key?(name) || @sessions.has_key?(name)
+      @collections_lock.synchronize { @queues.has_key?(name) || @sessions.has_key?(name) }
     end
 
     # The in-memory part of a declare, also used when loading the definitions
     private def add_exchange(f : AMQP::Frame::Exchange::Declare) : Exchange?
-      return if @exchanges.has_key? f.exchange_name
+      return if exchange_exists?(f.exchange_name)
       refuse_delayed_mqtt_topic!(f.exchange_type, f.arguments)
-      @exchanges[f.exchange_name] =
-        make_exchange(@vhost, f.exchange_name, f.exchange_type, f.durable, f.auto_delete, f.internal, f.arguments)
+      ex = make_exchange(@vhost, f.exchange_name, f.exchange_type, f.durable, f.auto_delete, f.internal, f.arguments)
+      @collections_lock.synchronize { @exchanges[f.exchange_name] = ex }
     end
 
     # The in-memory part of a declare, also used when loading the definitions.
     # The name must be free, or the queue that has it is lost.
     private def add_queue(f : AMQP::Frame::Queue::Declare) : Queue
       q = QueueFactory.make(@vhost, f)
-      if q.is_a?(MQTT::Session)
-        @sessions[f.queue_name] = q
-      else
-        @queues[f.queue_name] = q.as(AMQP::Queue)
+      @collections_lock.synchronize do
+        if q.is_a?(MQTT::Session)
+          @sessions[f.queue_name] = q
+        else
+          @queues[f.queue_name] = q.as(AMQP::Queue)
+        end
       end
       q
     end
@@ -361,7 +365,7 @@ module LavinMQ
         end
         return bindings
       end
-      bindings = @exchanges.values.flat_map do |ex|
+      bindings = exchanges.flat_map do |ex|
         ex.bindings_details.select { |binding| binding.destination == queue }
       end
       [default_binding] + bindings
@@ -470,10 +474,12 @@ module LavinMQ
     # compaction could write the definitions file without them.
     def clear : Nil
       @definitions_lock.synchronize do
-        @exchanges.each_value &.clear_bindings
-        @exchanges.clear
-        @queues.clear
-        @sessions.clear
+        exchanges.each &.clear_bindings
+        @collections_lock.synchronize do
+          @exchanges.clear
+          @queues.clear
+          @sessions.clear
+        end
       end
     end
 
@@ -486,27 +492,29 @@ module LavinMQ
     end
 
     private def restore_exchange_binding(f : AMQP::Frame::Exchange::Bind) : Nil
-      src = @exchanges[f.source]? || return
-      dst = @exchanges[f.destination]? || return
+      src = exchange?(f.source) || return
+      dst = exchange?(f.destination) || return
       # Can't be a binding destination, see #bind_exchange
       return if dst.is_a?(AMQP::MqttTopicExchange)
       src.bind(dst, f.routing_key, f.arguments)
     end
 
     private def restore_queue_binding(f : AMQP::Frame::Queue::Bind) : Nil
-      x = @exchanges[f.exchange_name]? || return
-      q = @queues[f.queue_name]? || @sessions[f.queue_name]? || return
+      x = exchange?(f.exchange_name) || return
+      q = @collections_lock.synchronize { @queues[f.queue_name]? || @sessions[f.queue_name]? } || return
       x.bind(q, f.routing_key, f.arguments)
     end
 
     private def load_default_definitions
       @log.info { "Loading default definitions" }
-      @exchanges[""] = AMQP::DefaultExchange.new(@vhost, "", true, false, false)
-      @exchanges["amq.direct"] = AMQP::DirectExchange.new(@vhost, "amq.direct", true, false, false)
-      @exchanges["amq.fanout"] = AMQP::FanoutExchange.new(@vhost, "amq.fanout", true, false, false)
-      @exchanges["amq.topic"] = AMQP::TopicExchange.new(@vhost, "amq.topic", true, false, false)
-      @exchanges["amq.headers"] = AMQP::HeadersExchange.new(@vhost, "amq.headers", true, false, false)
-      @exchanges["amq.match"] = AMQP::HeadersExchange.new(@vhost, "amq.match", true, false, false)
+      @collections_lock.synchronize do
+        @exchanges[""] = AMQP::DefaultExchange.new(@vhost, "", true, false, false)
+        @exchanges["amq.direct"] = AMQP::DirectExchange.new(@vhost, "amq.direct", true, false, false)
+        @exchanges["amq.fanout"] = AMQP::FanoutExchange.new(@vhost, "amq.fanout", true, false, false)
+        @exchanges["amq.topic"] = AMQP::TopicExchange.new(@vhost, "amq.topic", true, false, false)
+        @exchanges["amq.headers"] = AMQP::HeadersExchange.new(@vhost, "amq.headers", true, false, false)
+        @exchanges["amq.match"] = AMQP::HeadersExchange.new(@vhost, "amq.match", true, false, false)
+      end
     end
 
     private def compact!
@@ -516,20 +524,26 @@ module LavinMQ
         # @definitions_file after the rename.
         io = File.open("#{@definitions_file_path}.tmp", "a+").tap &.sync = true
         SchemaVersion.prefix(io, :definition)
+        exchange_snapshot, queue_snapshot, session_snapshot = @collections_lock.synchronize do
+          {@exchanges.values, @queues.values, @sessions.values}
+        end
         # Durable only, which is what keeps the MQTT exchange out: it's created
         # with the store, and `make_exchange` can't build its type from a frame.
-        @exchanges.each_value.select(&.durable?).each do |e|
+        exchange_snapshot.each do |e|
+          next unless e.durable?
           f = AMQP::Frame::Exchange::Declare.new(0_u16, 0_u16, e.name, e.type,
             false, e.durable?, e.auto_delete?, e.internal?,
             false, e.arguments)
           io.write_bytes f
         end
-        @queues.each_value.select { |q| q.durable? && !q.internal? }.each do |q|
+        queue_snapshot.each do |q|
+          next unless q.durable? && !q.internal?
           f = AMQP::Frame::Queue::Declare.new(0_u16, 0_u16, q.name, false, q.durable?, q.exclusive?,
             q.auto_delete?, false, q.arguments)
           io.write_bytes f
         end
-        @sessions.each_value.select(&.durable?).each do |s|
+        session_snapshot.each do |s|
+          next unless s.durable?
           f = AMQP::Frame::Queue::Declare.new(0_u16, 0_u16, s.name, false, s.durable?, s.exclusive?,
             s.auto_delete?, false, s.arguments)
           io.write_bytes f
@@ -537,7 +551,7 @@ module LavinMQ
         # Not filtered on the source being durable: the bindings written here
         # are the ones `bind_queue` and `bind_exchange` would have stored, which
         # includes bindings from durable sessions to the (non-durable) MQTT exchange.
-        @exchanges.each_value do |e|
+        exchange_snapshot.each do |e|
           e.bindings_details.each do |binding|
             args = binding.arguments || AMQP::Table.new
             frame = case d = binding.destination

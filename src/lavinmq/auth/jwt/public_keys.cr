@@ -14,7 +14,7 @@ module LavinMQ
         end
 
         def empty?
-          @keys.nil?
+          @mutex.synchronize { @keys.nil? }
         end
 
         def get? : Hash(String, String)?
@@ -40,7 +40,7 @@ module LavinMQ
         end
 
         def expires_at : Time?
-          @expires_at
+          @mutex.synchronize { @expires_at }
         end
 
         # Decodes and verifies a JWT token using the stored public keys.

@@ -49,16 +49,15 @@ module LavinMQ
 
       def can_write?(vhost : String, name : String, cache : PermissionCache) : Bool
         permission_revision = @permission_revision.lazy_get
-        if permission_revision != cache.revision
-          cache.clear
-          cache.revision = permission_revision
-        end
+        cache.sync_revision(permission_revision)
 
         key = PermissionKey.new(vhost, name)
         result = cache[key]?
         return result unless result.nil?
 
-        cache[key] = can_write?(vhost, name)
+        allowed = can_write?(vhost, name)
+        cache.store_if_revision(permission_revision, key, allowed)
+        allowed
       end
 
       def can_write?(vhost : String, name : String) : Bool

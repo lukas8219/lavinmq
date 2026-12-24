@@ -133,30 +133,35 @@ module LavinMQ
     def initialize
       @hosts = Hash(String, SNIHost).new
       @wildcard_hosts = Hash(String, SNIHost).new
+      @lock = Mutex.new
     end
 
     def add_host(host : SNIHost)
-      if host.hostname.starts_with?("*.")
-        # Store wildcard without the "*" prefix, e.g. "*.example.com" -> ".example.com"
-        @wildcard_hosts[host.hostname[1..]] = host
-      else
-        @hosts[host.hostname] = host
+      @lock.synchronize do
+        if host.hostname.starts_with?("*.")
+          # Store wildcard without the "*" prefix, e.g. "*.example.com" -> ".example.com"
+          @wildcard_hosts[host.hostname[1..]] = host
+        else
+          @hosts[host.hostname] = host
+        end
       end
       Log.info { "Registered SNI host: #{host.hostname}" }
     end
 
     def get_host(hostname : String) : SNIHost?
       # Try exact match first, then wildcard by suffix
-      @hosts[hostname]? || get_wildcard_host(hostname)
+      @lock.synchronize { @hosts[hostname]? || get_wildcard_host(hostname) }
     end
 
     # Lookup by exact section name only, no wildcard resolution.
     # Used during config parsing to find a previously registered host.
     def get_exact_host(hostname : String) : SNIHost?
-      if hostname.starts_with?("*.")
-        @wildcard_hosts[hostname[1..]]?
-      else
-        @hosts[hostname]?
+      @lock.synchronize do
+        if hostname.starts_with?("*.")
+          @wildcard_hosts[hostname[1..]]?
+        else
+          @hosts[hostname]?
+        end
       end
     end
 
@@ -168,7 +173,7 @@ module LavinMQ
     end
 
     def empty?
-      @hosts.empty? && @wildcard_hosts.empty?
+      @lock.synchronize { @hosts.empty? && @wildcard_hosts.empty? }
     end
   end
 end

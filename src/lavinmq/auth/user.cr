@@ -11,13 +11,17 @@ module LavinMQ
       getter name : String
       getter permissions : Hash(String, Permissions) = Hash(String, Permissions).new
       property tags : Array(Tag)
-      getter password
       property plain_text_password
 
       @password : Password? = nil
+      @password_lock = Mutex.new
+      @permissions_lock = Mutex.new
       @plain_text_password : String?
       @tags = Array(Tag).new
-      @permission_revision = Atomic(UInt32).new(0u32)
+
+      def password : Password?
+        @password_lock.synchronize { @password }
+      end
 
       def initialize(pull : JSON::PullParser)
         loc = pull.location
@@ -108,29 +112,56 @@ module LavinMQ
       end
 
       def update_password_hash(password_hash, hash_algorithm)
-        if password_hash.empty?
-          @password = nil
-          return
-        end
-        @password = parse_password(password_hash, hash_algorithm || "MD5")
+        parsed = password_hash.empty? ? nil : parse_password(password_hash, hash_algorithm || "MD5")
+        @password_lock.synchronize { @password = parsed }
       end
 
       def update_password(password, hash_algorithm = "sha256")
-        return if @password.try &.verify(password)
-        @password = self.class.hash_password(password, hash_algorithm)
+        current = self.password
+        return if current.try &.verify(password)
+        hashed = self.class.hash_password(password, hash_algorithm)
+        @password_lock.synchronize { @password = hashed }
+      end
+
+      def find_permission(vhost : String) : Permissions?
+        @permissions_lock.synchronize { @permissions[vhost]? }
+      end
+
+      def set_permission(vhost : String, perm : Permissions) : Bool
+        @permissions_lock.synchronize do
+          return false if @permissions[vhost]? == perm
+          @permissions[vhost] = perm
+          true
+        end
+      end
+
+      def delete_permission(vhost : String) : Permissions?
+        @permissions_lock.synchronize { @permissions.delete(vhost) }
+      end
+
+      def clear_permissions : Nil
+        @permissions_lock.synchronize { @permissions.clear }
+      end
+
+      def details_tuple
+        perms = @permissions_lock.synchronize { @permissions.dup }
+        user_details.merge(permissions: perms)
       end
 
       def user_details
+        pwd = self.password
         {
           name:              @name,
-          password_hash:     @password || "",
-          hashing_algorithm: @password.try &.hash_algorithm,
+          password_hash:     pwd || "",
+          hashing_algorithm: pwd.try &.hash_algorithm,
           tags:              @tags.map(&.to_s.downcase).join(","),
         }
       end
 
       def permissions_details
-        @permissions.map { |k, p| permissions_details(k, p) }
+        @permissions_lock.synchronize do
+          @permissions.map { |k, p| permissions_details(k, p) }
+        end
       end
 
       private def parse_permissions(pull)
