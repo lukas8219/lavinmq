@@ -96,6 +96,14 @@ module LavinMQ
         consumer : AMQP::Consumer?,
         delivered_at : Time::Instant
 
+      def unacked_size : Int32
+        @unack_lock.synchronize { @unacked.size }
+      end
+
+      def unacked_snapshot : Array(Unack)
+        @unack_lock.synchronize { @unacked.to_a }
+      end
+
       def details_tuple
         {
           number:                  @id,
@@ -107,7 +115,7 @@ module LavinMQ
           global_prefetch_count:   @global_prefetch_count,
           confirm:                 @confirm,
           transactional:           @tx,
-          messages_unacknowledged: @unacked.size,
+          messages_unacknowledged: unacked_size,
           connection_details:      @client.connection_details,
           state:                   state,
           message_stats:           current_stats_details,
@@ -867,6 +875,7 @@ module LavinMQ
             end
           end
           @unacked.clear
+          @basic_get_unacked_count.set(0_u32, :relaxed)
         end
         @has_capacity.close
         @next_msg_body_file.try &.close
@@ -895,10 +904,11 @@ module LavinMQ
           @unack_lock.synchronize do
             raise UnrecordedError.new("Channel is closed") unless @running
             @unacked.push Unack.new(tag, queue, sp, consumer, RoughTime.instant)
+            add = consumer ? 0u32 : 1u32
+            basic_get_unacked_count = @basic_get_unacked_count.add(add, :relaxed) + add
+            consumer_unacked = @unacked.size.to_i64 + @recover_pending.get(:relaxed) - basic_get_unacked_count
+            @has_capacity.set(false) if 0 < @global_prefetch_count <= consumer_unacked
           end
-          add = consumer ? 0u32 : 1u32
-          basic_get_unacked_count = @basic_get_unacked_count.add(add, :relaxed) + add
-          @has_capacity.set(false) if 0 < @global_prefetch_count <= (@unacked.size - basic_get_unacked_count)
         end
         tag
       end
@@ -924,18 +934,23 @@ module LavinMQ
 
       def has_capacity? : Bool
         return true if @global_prefetch_count.zero?
-        consumer_unacked = @unacked.size + @recover_pending.get(:relaxed) - @basic_get_unacked_count.get(:relaxed)
+        @unack_lock.synchronize { has_capacity_unlocked? }
+      end
+
+      private def has_capacity_unlocked? : Bool
+        return true if @global_prefetch_count.zero?
+        consumer_unacked = @unacked.size.to_i64 + @recover_pending.get(:relaxed) - @basic_get_unacked_count.get(:relaxed)
         consumer_unacked < @global_prefetch_count
       end
 
       # Notify has capcity if no capcity before the block but after
       private def notify_has_capacity(&)
         @unack_lock.synchronize do
-          had_capacity = has_capacity?
+          had_capacity = has_capacity_unlocked?
           begin
             yield
           ensure
-            capacity = has_capacity?
+            capacity = has_capacity_unlocked?
             @has_capacity.set(capacity) unless capacity == had_capacity
           end
         end

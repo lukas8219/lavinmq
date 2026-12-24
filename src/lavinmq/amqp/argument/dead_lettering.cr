@@ -95,8 +95,9 @@ module LavinMQ::AMQP
           # a cycle.
           xdeaths.each do |field|
             next unless xdeath = field.as?(AMQ::Protocol::Table)
-            return false if xdeath["reason"]? == "rejected"
-            return true if xdeath["queue"]? == qname && xdeath["reason"]? == reason.to_s
+            entry_reason = xdeath["reason"]?
+            return false if entry_reason == "rejected"
+            return true if xdeath["queue"]? == qname && entry_reason.is_a?(String)
           end
           false
         end
@@ -239,9 +240,16 @@ module LavinMQ::AMQP
             next unless xd = xd.as?(AMQP::Table)
             next if xd["reason"]? != reason.to_s
             next if xd["queue"]? != @queue_name
-            count = xd["count"].as?(Int) || 0
+            raw_count = xd["count"]?.as?(Int) || 0
+            count = if raw_count < 0
+                      1_i64
+                    elsif raw_count >= Int64::MAX
+                      Int64::MAX
+                    else
+                      raw_count.to_i64 + 1_i64
+                    end
             xd.merge!({
-              count:          count + 1,
+              count:          count,
               time:           RoughTime.utc,
               "routing-keys": routing_keys,
             })

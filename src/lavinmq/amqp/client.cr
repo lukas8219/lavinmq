@@ -30,31 +30,41 @@ module LavinMQ
 
       @connected_at = RoughTime.unix_ms
       @channels = Hash(UInt16, Client::Channel).new
+      @channels_lock = Mutex.new
       @actual_channel_max : UInt16
       @exclusive_queues = Sync::Exclusive(Set(Queue)).new(Set(Queue).new, :unchecked)
       @heartbeat_interval_ms : Int64?
       @running = true
       @last_recv_frame = RoughTime.instant
-      @last_sent_frame = RoughTime.instant
+      @last_sent_frame_origin : Time::Instant = RoughTime.instant
+      @last_sent_frame_ms = Atomic(Int64).new(0_i64)
       rate_stats({"send_oct", "recv_oct"})
       Log = LavinMQ::Log.for "amqp.client"
+
+      private def mark_sent_frame : Nil
+        @last_sent_frame_ms.set((RoughTime.instant - @last_sent_frame_origin).total_milliseconds.to_i64, :release)
+      end
+
+      private def last_sent_frame : Time::Instant
+        @last_sent_frame_origin + @last_sent_frame_ms.get(:acquire).milliseconds
+      end
 
       # Channel accessors
 
       def channel_count : Int32
-        @channels.size
+        @channels_lock.synchronize { @channels.size }
       end
 
       def each_channel(& : Client::Channel ->) : Nil
-        @channels.each_value { |ch| yield ch }
+        channels.each { |ch| yield ch }
       end
 
       def channels : Array(Client::Channel)
-        @channels.values
+        @channels_lock.synchronize { @channels.values }
       end
 
       def channel?(id : UInt16) : Client::Channel?
-        @channels[id]?
+        @channels_lock.synchronize { @channels[id]? }
       end
 
       def initialize(@socket : IO,
@@ -107,7 +117,7 @@ module LavinMQ
 
       def details_tuple
         {
-          channels:          @channels.size,
+          channels:          channel_count,
           connected_at:      @connected_at,
           type:              "network",
           channel_max:       @channel_max,
@@ -257,7 +267,7 @@ module LavinMQ
         now = RoughTime.instant
         @last_recv_frame = now
         if heartbeat_interval_ms = @heartbeat_interval_ms
-          if @last_sent_frame + heartbeat_interval_ms.milliseconds < now
+          if last_sent_frame + heartbeat_interval_ms.milliseconds < now
             send AMQP::Frame::Heartbeat.new
           end
         end
@@ -266,7 +276,7 @@ module LavinMQ
       private def send_heartbeat
         now = RoughTime.instant
         if @last_recv_frame + @heartbeat_timeout.seconds + Config.instance.heartbeat_timeout_grace < now
-          @log.info { "Heartbeat timeout (#{@heartbeat_timeout}), last seen frame #{(now - @last_recv_frame).total_seconds} s ago, sent frame #{(now - @last_sent_frame).total_seconds} s ago" }
+          @log.info { "Heartbeat timeout (#{@heartbeat_timeout}), last seen frame #{(now - @last_recv_frame).total_seconds} s ago, sent frame #{(now - last_sent_frame).total_seconds} s ago" }
           false
         else
           send AMQP::Frame::Heartbeat.new
@@ -290,7 +300,7 @@ module LavinMQ
       def send(frame : AMQP::Frame, channel_is_open : Bool? = nil) : Bool
         return false if closed?
         if channel_is_open.nil?
-          channel_is_open = frame.channel.zero? || @channels[frame.channel]?.try &.running?
+          channel_is_open = frame.channel.zero? || channel?(frame.channel).try &.running?
         end
         unless channel_is_open
           @log.debug { "Channel #{frame.channel} is closed so is not sending #{frame.inspect}" }
@@ -303,7 +313,7 @@ module LavinMQ
           s = @socket
           s.write_bytes frame, IO::ByteFormat::NetworkEndian
           s.flush
-          @last_sent_frame = RoughTime.instant
+          mark_sent_frame
           @unflushed_deliveries = false
         end
         @send_oct_count.add(8_u64 + frame.bytesize, :relaxed)
@@ -386,7 +396,7 @@ module LavinMQ
           end
           socket.flush if flush && !websocket # Websockets need to send one frame per WS frame
           if flush || websocket
-            @last_sent_frame = RoughTime.instant
+            mark_sent_frame
             @unflushed_deliveries = false
           else
             @unflushed_deliveries = true
@@ -416,7 +426,7 @@ module LavinMQ
       end
 
       private def with_channel(frame, &)
-        if ch = @channels[frame.channel]?
+        if ch = channel?(frame.channel)
           if ch.running?
             yield ch
           else
@@ -454,32 +464,35 @@ module LavinMQ
       end
 
       private def open_channel(frame)
-        if @channels.has_key? frame.channel
+        duplicate = false
+        opened_count = nil
+        @channels_lock.synchronize do
+          if @channels.has_key?(frame.channel)
+            duplicate = true
+          elsif @channels.size >= @actual_channel_max
+            opened_count = @channels.size
+          else
+            @channels[frame.channel] = AMQP::Channel.new(self, frame.channel)
+          end
+        end
+        if duplicate
           send_connection_close(frame, ConnectionReplyCode::CHANNEL_ERROR, "second 'channel.open' seen")
-        elsif @channels.size >= @actual_channel_max
-          reply_text = "number of channels opened (#{@channels.size})" \
+        elsif count = opened_count
+          reply_text = "number of channels opened (#{count})" \
                        " has reached the negotiated channel_max (#{@actual_channel_max})"
           send_connection_close(frame, ConnectionReplyCode::NOT_ALLOWED, reply_text)
         else
-          add_channel(frame.channel)
+          @vhost.event_tick(EventType::ChannelCreated)
           send AMQP::Frame::Channel::OpenOk.new(frame.channel)
         end
       end
 
-      private def add_channel(id : UInt16) : Client::Channel
-        channel = AMQP::Channel.new(self, id)
-        @channels[id] = channel
-        @vhost.event_tick(EventType::ChannelCreated)
-        channel
-      end
-
       private def close_channels : Nil
-        i = 0u32
-        @channels.values.each do |ch|
+        to_close = @channels_lock.synchronize { @channels.values.tap { @channels.clear } }
+        to_close.each_with_index(1) do |ch, i|
           close_channel(ch)
-          Fiber.yield if (i &+= 1) % 512 == 0
+          Fiber.yield if i % 512 == 0
         end
-        @channels.clear
       end
 
       # Stays registered until Channel::CloseOk, so in-flight frames are discarded.
@@ -492,7 +505,8 @@ module LavinMQ
 
       # The Channel::Close handshake is over, so the client can reuse the id.
       private def finish_channel_close(id : UInt16) : Nil
-        close_channel(@channels.delete(id))
+        ch = @channels_lock.synchronize { @channels.delete(id) }
+        close_channel(ch)
       end
 
       # ameba:disable Metrics/CyclomaticComplexity
@@ -660,7 +674,7 @@ module LavinMQ
         else
           send AMQP::Frame::Channel::Close.new(frame.channel, code.value, text, 0, 0)
         end
-        close_channel(@channels[frame.channel]?)
+        close_channel(channel?(frame.channel))
       end
 
       private def send_connection_close(frame : AMQ::Protocol::Frame?, code : ConnectionReplyCode, text)
@@ -722,7 +736,7 @@ module LavinMQ
           @running = false
         else
           send AMQP::Frame::Channel::Close.new(ex.channel, code.value, ReplyText.build(code, ex.message), ex.class_id, ex.method_id)
-          close_channel(@channels[ex.channel]?)
+          close_channel(channel?(ex.channel))
         end
       end
 
@@ -1120,7 +1134,7 @@ module LavinMQ
       def flush
         @write_lock.synchronize do
           @socket.flush
-          @last_sent_frame = RoughTime.instant if @unflushed_deliveries
+          mark_sent_frame if @unflushed_deliveries
           @unflushed_deliveries = false
         end
       end

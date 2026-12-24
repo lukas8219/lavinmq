@@ -534,4 +534,22 @@ describe "Delayed Message Exchange" do
       end
     end
   end
+
+  # Regression for #8
+  it "handles an empty x-death array when publishing to a delayed exchange" do
+    with_amqp_server do |s|
+      with_channel(s) do |ch|
+        x = ch.exchange("d-empty-x-death", "direct", args: AMQP::Client::Arguments.new({
+          "x-delayed-exchange" => true,
+          "x-delayed-type"     => "direct",
+        }))
+        hdrs = AMQ::Protocol::Table.new({
+          "x-delay" => 100,
+          "x-death" => Array(AMQ::Protocol::Field).new,
+        })
+        x.publish_confirm("m", "rk", props: AMQ::Protocol::Properties.new(headers: hdrs))
+        ch.closed?.should be_false
+      end
+    end
+  end
 end

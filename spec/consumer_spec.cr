@@ -497,4 +497,94 @@ describe LavinMQ::Client::Channel::Consumer do
       end
     end
   end
+
+  describe "capacity invariants" do
+    it "keeps has_capacity true when prefetch_count is set to 0 (unlimited)" do
+      with_amqp_server do |s|
+        with_channel(s) do |ch|
+          ch.prefetch(1)
+          q = ch.queue("prefetch-zero-capacity")
+          q.publish("m1")
+          delivered = Channel(AMQP::Client::DeliverMessage).new(1)
+          q.subscribe(no_ack: false) { |msg| delivered.send(msg) }
+          msg = delivered.receive
+          consumer = s.vhosts["/"].queue(q.name).consumers.first.as(LavinMQ::AMQP::Consumer)
+          wait_for { !consumer.has_capacity.value }
+          consumer.prefetch_count = 0_u16
+          consumer.has_capacity.value.should be_true
+          msg.ack
+        end
+      end
+    end
+
+    it "releases consumer unacked count if next_delivery_tag raises UnrecordedError" do
+      with_amqp_server do |s|
+        with_channel(s) do |ch|
+          ch.prefetch(1)
+          q = ch.queue("unrecorded-consumer-unacked")
+          q.subscribe(no_ack: false) { }
+          sq = s.vhosts["/"].queue(q.name)
+          consumer = sq.consumers.first.as(LavinMQ::AMQP::Consumer)
+          server_ch = consumer.channel
+          sq.publish(LavinMQ::Message.new("", sq.name, "body"))
+          server_ch.close
+          expect_raises(LavinMQ::AMQP::Channel::UnrecordedError) do
+            sq.consume_get(no_ack: false) do |env|
+              consumer.deliver(env.message, env.segment_position, env.redelivered)
+            end
+          end
+          consumer.unacked.should eq 0
+          consumer.has_capacity.value.should be_true
+        end
+      end
+    end
+
+    it "maintains has_capacity invariant under concurrent deliver/ack/prefetch_count= updates" do
+      with_amqp_server do |s|
+        AMQP::Client.start(port: amqp_port(s)) do |conn|
+          conn.channel do |ch|
+            ch.prefetch(2)
+            q = ch.queue("mt-consumer-cap")
+            received = Atomic(Int32).new(0)
+            total = 500
+            done = Channel(Nil).new(1)
+            q.subscribe(no_ack: false) do |msg|
+              msg.ack
+              done.try_send?(nil) if received.add(1) + 1 >= total
+            end
+            consumer = s.vhosts["/"].queue(q.name).consumers.first.as(LavinMQ::AMQP::Consumer)
+            stop = Atomic(Bool).new(false)
+            wg = WaitGroup.new
+            wg.add(1)
+            spawn do
+              i = 0
+              until stop.get
+                consumer.prefetch_count = (i % 4).to_u16
+                i += 1
+                Fiber.yield
+              end
+            ensure
+              wg.done
+            end
+            wg.add(1)
+            spawn do
+              total.times { |i| q.publish("m#{i}") }
+            ensure
+              wg.done
+            end
+            select
+            when done.receive
+            when timeout(5.seconds)
+              fail "consumer stalled after #{received.get}/#{total} messages"
+            end
+            stop.set(true)
+            wg.wait
+            wait_for { consumer.unacked == 0 }
+            consumer.prefetch_count = 2_u16
+            consumer.has_capacity.value.should be_true
+          end
+        end
+      end
+    end
+  end
 end

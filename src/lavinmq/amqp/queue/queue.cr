@@ -470,13 +470,12 @@ module LavinMQ::AMQP
 
     # Check if we need the expire fiber running
     private def should_start_expire_fiber? : Bool
-      return false if @msg_store.size == 0 # No messages to expire
       return false unless consumers_empty? # Expire loop can't run with consumers present; rm_consumer will restart it
-      return true if settings.message_ttl  # Queue-level TTL means all messages need expiring
-      return false if @msg_store.failed?
-
-      # Check if first message has TTL (including expiration: "0" for immediate expiry)
       @msg_store_lock.synchronize do
+        return false if @msg_store.size == 0 # No messages to expire
+        return true if settings.message_ttl  # Queue-level TTL means all messages need expiring
+        return false if @msg_store.failed?
+        # Check if first message has TTL (including expiration: "0" for immediate expiry)
         @msg_store.first?.try { |env| !env.message.ttl.nil? } || false
       end
     rescue ex : MessageStore::Error
@@ -705,9 +704,15 @@ module LavinMQ::AMQP
       effective_args << "x-consumer-timeout" if settings.consumer_timeout
       if parse_header("x-message-deduplication", Bool)
         effective_args << "x-message-deduplication"
-        size = parse_header("x-cache-size", Int).try(&.to_u32)
+        size = parse_header("x-cache-size", Int).try do |v|
+          raise LavinMQ::Error::PreconditionFailed.new("x-cache-size out of bounds") if v < 0 || v > UInt32::MAX
+          v.to_u32
+        end
         effective_args << "x-cache-size" if size
-        ttl = parse_header("x-cache-ttl", Int).try(&.to_u32)
+        ttl = parse_header("x-cache-ttl", Int).try do |v|
+          raise LavinMQ::Error::PreconditionFailed.new("x-cache-ttl out of bounds") if v < 0 || v > UInt32::MAX
+          v.to_u32
+        end
         effective_args << "x-cache-ttl" if ttl
         header_key = parse_header("x-deduplication-header", String)
         effective_args << "x-deduplication-header" if header_key
@@ -849,7 +854,7 @@ module LavinMQ::AMQP
     end
 
     def empty? : Bool
-      @msg_store.empty?
+      @msg_store_lock.synchronize { @msg_store.empty? }
     end
 
     def consumer_count
@@ -1479,7 +1484,7 @@ module LavinMQ::AMQP
     def unacked_messages : Array(UnackedMessage)
       # Each channel once, as it can have several consumers of the queue
       result = consumers.select(AMQP::Consumer).map(&.channel).uniq!.flat_map do |ch|
-        ch.unacked.compact_map do |u|
+        ch.unacked_snapshot.compact_map do |u|
           next unless u.queue == self
           if consumer = u.consumer
             UnackedMessage.new(ch, u.tag, u.delivered_at, consumer.tag)
@@ -1648,7 +1653,7 @@ module LavinMQ::AMQP
         active = sac.nil? || sac == consumer
         @consumers.size
       end
-      consumer.ensure_deliver_loop if active && !@msg_store.empty?
+      consumer.ensure_deliver_loop if active && !@empty.value
       @log.debug { "Adding consumer (now #{consumers_size})" }
       @vhost.event_tick(EventType::ConsumerAdded)
       true
@@ -1661,6 +1666,7 @@ module LavinMQ::AMQP
     def rm_consumer(consumer : Client::Channel::Consumer)
       return if closed?
       now_empty = delete_queue = false
+      new_sac : Client::Channel::Consumer? = nil
       @consumers_lock.synchronize do
         if @consumers.delete(consumer)
           @consumer_count.set(@consumers.size, :relaxed)
@@ -1668,10 +1674,7 @@ module LavinMQ::AMQP
           @exclusive_consumer = false if consumer.exclusive?
           @log.debug { "Removing consumer with #{consumer.unacked} unacked messages (#{@consumers.size} consumers left)" }
           if @single_active_consumer == consumer
-            @single_active_consumer = @consumers.first?
-            if new_consumer = @single_active_consumer
-              new_consumer.ensure_deliver_loop unless @msg_store.empty?
-            end
+            @single_active_consumer = new_sac = @consumers.first?
           end
           @vhost.event_tick(EventType::ConsumerRemoved)
         end
@@ -1686,6 +1689,9 @@ module LavinMQ::AMQP
             notify_consumers_empty(true)
           end
         end
+      end
+      if new_consumer = new_sac
+        new_consumer.ensure_deliver_loop unless @empty.value
       end
       if delete_queue
         delete

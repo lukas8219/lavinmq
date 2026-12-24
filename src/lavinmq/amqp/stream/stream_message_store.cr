@@ -297,10 +297,12 @@ module LavinMQ::AMQP
     def push(msg) : SegmentPosition
       raise ClosedError.new if @closed
       sp = write_to_disk(msg)
+      was_empty = @size.zero?
       @last_offset += 1
       @bytesize += sp.bytesize
       @size += 1
       @segment_last_ts[sp.segment] = msg.timestamp
+      @empty.set false if was_empty
       sp
     end
 
@@ -395,6 +397,7 @@ module LavinMQ::AMQP
         delete_file(mfile, including_meta: true)
         true
       end
+      @empty.set true if @size.zero?
       @segments.size != size_before
     end
 

@@ -18,7 +18,8 @@ module LavinMQ
       getter? closed = false
       @flow : Bool
       @metadata : ::Log::Metadata
-      @unacked = Atomic(UInt32).new(0_u32)
+      @capacity_lock = Mutex.new
+      @unacked = 0_u32
       getter has_capacity : BoolChannel
       @deliver_loop_running = Atomic(Bool).new(false)
 
@@ -39,7 +40,7 @@ module LavinMQ
         return if @closed
         @closed = true
         @notify_closed.close
-        @has_capacity.close
+        @capacity_lock.synchronize { @has_capacity.close }
         @flow_change.close
       end
 
@@ -73,12 +74,25 @@ module LavinMQ
       end
 
       def prefetch_count=(prefetch_count : UInt16)
-        @prefetch_count = prefetch_count
-        @has_capacity.set(@prefetch_count > @unacked.get(:relaxed))
+        @capacity_lock.synchronize do
+          @prefetch_count = prefetch_count
+          @has_capacity.set(has_capacity_locked?)
+        end
       end
 
-      def unacked
-        @unacked.get(:relaxed)
+      def unacked : UInt32
+        @capacity_lock.synchronize { @unacked }
+      end
+
+      private def has_capacity_locked? : Bool
+        @prefetch_count.zero? || @unacked < @prefetch_count
+      end
+
+      private def release_unacked : Nil
+        @capacity_lock.synchronize do
+          @unacked -= 1 if @unacked > 0
+          @has_capacity.set(true) if !@has_capacity.value && has_capacity_locked?
+        end
       end
 
       private def deliver_loop
@@ -96,7 +110,7 @@ module LavinMQ
               @log.debug { "deliver loop idle, exiting fiber" }
               @deliver_loop_running.set(false, :release)
               @queue.release_idle_memory
-              ensure_deliver_loop unless @queue.empty?
+              ensure_deliver_loop unless @queue.empty.value
               return
             when :ready
               next
@@ -178,7 +192,7 @@ module LavinMQ
       # Consumers wait for messages in line, so the one that delivered last
       # can't win every message while the others also have capacity
       private def wait_for_queue_ready
-        return unless @queue.empty?
+        return unless @queue.empty.value
         @log.debug { "Waiting for queue not to be empty" }
         flush # before joining the line, a client that doesn't read blocks it
         idle_timeout = Config.instance.deliver_loop_idle_timeout
@@ -214,36 +228,35 @@ module LavinMQ
 
       # blocks until the consumer can accept more messages
       private def wait_for_capacity : Nil
-        if @prefetch_count > 0
-          until @unacked.get(:relaxed) < @prefetch_count
-            @log.debug { "Waiting for prefetch capacity" }
-            flush
-            @has_capacity.when_true.receive
-          end
+        loop do
+          break if @capacity_lock.synchronize { has_capacity_locked? }
+          @log.debug { "Waiting for prefetch capacity" }
+          flush
+          @has_capacity.when_true.receive
         end
       end
 
       def accepts? : Bool
         return false unless @flow
-        return false if @prefetch_count > 0 && @unacked.get(:relaxed) >= @prefetch_count
-        return false if @channel.global_prefetch_count > 0 && @channel.unacked.size >= @channel.global_prefetch_count
+        return false unless @capacity_lock.synchronize { has_capacity_locked? }
+        return false if @channel.global_prefetch_count > 0 && @channel.unacked_size >= @channel.global_prefetch_count
         true
       end
 
       def deliver(msg, sp, redelivered = false, recover = false)
         unless @no_ack || recover
-          unacked = @unacked.add(1, :relaxed)
-          @has_capacity.set(false) if (unacked + 1) == @prefetch_count
+          @capacity_lock.synchronize do
+            @unacked += 1
+            @has_capacity.set(false) unless has_capacity_locked?
+          end
         end
         delivery_tag = begin
           @channel.next_delivery_tag(@queue, sp, @no_ack, self)
         rescue ex : AMQP::Channel::UnrecordedError
           # Queue#get puts back the messages it shifts, but a recovered one was
           # delivered before, so it's requeued like on close
-          if recover
-            reject(sp)
-            @queue.requeue(sp)
-          end
+          release_unacked unless @no_ack
+          @queue.requeue(sp) if recover
           raise ex
         end
         deliver = AMQP::Frame::Basic::Deliver.new(@channel.id, @tag,
@@ -254,13 +267,11 @@ module LavinMQ
       end
 
       def ack(sp)
-        unacked = @unacked.sub(1, :relaxed)
-        @has_capacity.set(true) if unacked == @prefetch_count
+        release_unacked
       end
 
       def reject(sp, requeue = false)
-        unacked = @unacked.sub(1, :relaxed)
-        @has_capacity.set(true) if unacked == @prefetch_count
+        release_unacked
       end
 
       def cancel

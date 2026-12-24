@@ -24,8 +24,9 @@ module LavinMQ
       end
 
       def insert(key : T, ttl : UInt32? = nil)
+        return if @size == 0
         @lock.synchronize do
-          @store.shift if @store.size >= @size
+          @store.shift if !@store.has_key?(key) && @store.size >= @size
           val = ttl.try { |v| RoughTime.instant + v.milliseconds }
           @store[key] = val
         end

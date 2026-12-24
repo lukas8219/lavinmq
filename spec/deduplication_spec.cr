@@ -44,6 +44,43 @@ describe LavinMQ::Deduplication do
         cache.contains?("item3").should be_true
       end
     end
+
+    # Regression for #7
+    it "should handle size 0 without raising IndexError" do
+      cache = LavinMQ::Deduplication::MemoryCache(String).new(0_u32)
+      cache.insert("item1")
+      cache.contains?("item1").should be_false
+    end
+
+    it "should not evict another entry when updating an existing key at capacity" do
+      cache = LavinMQ::Deduplication::MemoryCache(String).new(2_u32)
+      cache.insert("item1")
+      cache.insert("item2")
+      cache.insert("item2")
+      cache.contains?("item1").should be_true
+      cache.contains?("item2").should be_true
+    end
+
+    it "rejects out-of-range x-cache-size and x-cache-ttl on queue and exchange with PreconditionFailed" do
+      with_amqp_server do |s|
+        with_channel(s) do |ch|
+          expect_raises(AMQP::Client::Channel::ClosedException, /PRECONDITION_FAILED/) do
+            ch.queue("bad-cache-size", args: AMQP::Client::Arguments.new({
+              "x-message-deduplication" => true,
+              "x-cache-size"            => Int64::MAX,
+            }))
+          end
+        end
+        with_channel(s) do |ch|
+          expect_raises(AMQP::Client::Channel::ClosedException, /PRECONDITION_FAILED/) do
+            ch.exchange("bad-ex-cache-ttl", "direct", args: AMQP::Client::Arguments.new({
+              "x-message-deduplication" => true,
+              "x-cache-ttl"             => -1,
+            }))
+          end
+        end
+      end
+    end
   end
 end
 

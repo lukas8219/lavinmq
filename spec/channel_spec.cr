@@ -189,4 +189,65 @@ describe "LavinMQ::AMQP::Channel basic.recover" do
       end
     end
   end
+
+  it "protects channel unacked reads and snapshots across fibers" do
+    with_amqp_server do |s|
+      with_channel(s) do |ch|
+        ch.prefetch(2, global: true)
+        q = ch.queue("ch-unacked-snapshot")
+        2.times { q.publish("m") }
+        server_ch = s.connections.first.channels.first.as(LavinMQ::AMQP::Channel)
+        msgs = Channel(AMQP::Client::DeliverMessage).new(10)
+        q.subscribe(no_ack: false) { |m| msgs.send(m) }
+        2.times do
+          m = msgs.receive
+          server_ch.unacked_size.should be >= 0
+          server_ch.details_tuple[:messages_unacknowledged].should be >= 0
+          s.vhosts["/"].queue(q.name).unacked_messages.size.should be >= 0
+          m.ack
+        end
+        wait_for { server_ch.unacked_size == 0 }
+      end
+    end
+  end
+
+  it "handles concurrent channel open/close and Client#channels/each_channel/channel_count reads" do
+    with_amqp_server do |s|
+      conn = AMQP::Client.new(port: amqp_port(s)).connect
+      client = s.connections.first.as(LavinMQ::AMQP::Client)
+      stop = Atomic(Bool).new(false)
+      errors = Channel(Exception).new(8)
+      wg = WaitGroup.new
+      2.times do
+        wg.add(1)
+        spawn do
+          until stop.get
+            client.channel_count
+            client.channels.each(&.details_tuple)
+            client.each_channel(&.state)
+            client.channel?(1_u16)
+            Fiber.yield
+          end
+        rescue ex
+          errors.try_send?(ex)
+        ensure
+          wg.done
+        end
+      end
+      begin
+        200.times do
+          conn.channel do |ch|
+            ch.prefetch(1)
+          end
+        end
+      rescue ex
+        errors.try_send?(ex)
+      ensure
+        stop.set(true)
+        wg.wait
+        conn.close
+      end
+      errors.try_receive?.should be_nil
+    end
+  end
 end

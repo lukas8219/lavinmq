@@ -113,9 +113,15 @@ module LavinMQ
         end
         if @arguments["x-message-deduplication"]?.try(&.as?(Bool))
           effective_args << "x-message-deduplication"
-          ttl = parse_header("x-cache-ttl", Int).try(&.to_u32)
+          ttl = parse_header("x-cache-ttl", Int).try do |v|
+            raise LavinMQ::Error::PreconditionFailed.new("x-cache-ttl out of bounds") if v < 0 || v > UInt32::MAX
+            v.to_u32
+          end
           effective_args << "x-cache-ttl" if ttl
-          size = parse_header("x-cache-size", Int).try(&.to_u32)
+          size = parse_header("x-cache-size", Int).try do |v|
+            raise LavinMQ::Error::PreconditionFailed.new("x-cache-size out of bounds") if v < 0 || v > UInt32::MAX
+            v.to_u32
+          end
           effective_args << "x-cache-size" if size
           header_key = parse_header("x-deduplication-header", String)
           effective_args << "x-deduplication-header" if header_key
@@ -404,7 +410,7 @@ module LavinMQ
         x_delay = headers["x-delay"]?
         return false unless x_delay
         x_deaths = headers["x-death"]?.try(&.as?(Array(AMQP::Field)))
-        x_death = x_deaths.try(&.first).try(&.as?(AMQP::Table))
+        x_death = x_deaths.try(&.first?).try(&.as?(AMQP::Table))
         return true if x_death.nil?
         q.name != x_death["queue"]?
       end

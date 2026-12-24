@@ -1329,4 +1329,77 @@ module DeadLetteringSpec
       end
     end
   end
+
+  describe "x-death edge cases and mixed-reason cycles" do
+    # Regression for #4
+    it "dead-letters a message when an external x-death entry omits count" do
+      with_dead_lettering_setup do |q, dlq, ch, _|
+        xd = [AMQ::Protocol::Table.new({
+          "queue"  => q.name,
+          "reason" => "rejected",
+        })] of AMQ::Protocol::Field
+        props = AMQ::Protocol::Properties.new(
+          headers: AMQ::Protocol::Table.new({"x-death" => xd})
+        )
+        ch.default_exchange.publish_confirm("m", q.name, props: props)
+        wait_for { q.get(no_ack: false) }.nack(requeue: false)
+        dlq_msg = wait_for(timeout: 2.seconds) { dlq.get(no_ack: true) }.should_not be_nil
+        xds = dlq_msg.properties.headers.not_nil!["x-death"].as(Array(AMQ::Protocol::Field))
+        xds.first.as(AMQ::Protocol::Table)["count"].as(Int).should eq 1
+      end
+    end
+
+    # Regression for #5
+    it "does not overflow when incrementing an x-death entry count at max width" do
+      with_dead_lettering_setup do |q, dlq, ch, _|
+        {
+          {Int64::MAX, Int64::MAX},
+          {127_i8, 128_i64},
+          {-5_i64, 1_i64},
+        }.each_with_index do |(input, expected), idx|
+          xd = [AMQ::Protocol::Table.new({
+            "queue"  => q.name,
+            "reason" => "rejected",
+            "count"  => input,
+          })] of AMQ::Protocol::Field
+          props = AMQ::Protocol::Properties.new(
+            headers: AMQ::Protocol::Table.new({"x-death" => xd})
+          )
+          ch.default_exchange.publish_confirm("m#{idx}", q.name, props: props)
+          wait_for { q.get(no_ack: false) }.nack(requeue: false)
+          dlq_msg = wait_for(timeout: 2.seconds) { dlq.get(no_ack: true) }.should_not be_nil
+          xds = dlq_msg.properties.headers.not_nil!["x-death"].as(Array(AMQ::Protocol::Field))
+          xds.first.as(AMQ::Protocol::Table)["count"].as(Int).should eq expected
+        end
+      end
+    end
+
+    # Regression for #6
+    it "breaks a dead-letter cycle between maxlen and expired queues" do
+      with_amqp_server do |s|
+        with_channel(s) do |ch|
+          q1 = ch.queue("q1-mixed-cycle", args: AMQP::Client::Arguments.new({
+            "x-max-length"              => 1,
+            "x-dead-letter-exchange"    => "",
+            "x-dead-letter-routing-key" => "q2-mixed-cycle",
+          }))
+          ch.queue("q2-mixed-cycle", args: AMQP::Client::Arguments.new({
+            "x-message-ttl"             => 1,
+            "x-dead-letter-exchange"    => "",
+            "x-dead-letter-routing-key" => "q1-mixed-cycle",
+          }))
+          ch.default_exchange.publish_confirm("m1", q1.name)
+          ch.default_exchange.publish_confirm("m2", q1.name)
+          sleep 0.2.seconds
+          msg = q1.get(no_ack: true).should_not be_nil
+          if hdrs = msg.properties.headers
+            if xds = hdrs["x-death"]?.try(&.as?(Array(AMQ::Protocol::Field)))
+              xds.first.as(AMQ::Protocol::Table)["count"].as(Int).should be <= 2
+            end
+          end
+          msg.body_io.to_s.should eq "m2"
+        end
+      end
+    end
+  end
 end
