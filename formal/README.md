@@ -1,26 +1,30 @@
 # Formal Verification Setup for LavinMQ
 
-This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lukas8219/crystal-verifier) (pinned at `22df36247ff44f7d9c4bc0b3f2bd71c1076992c6`) into a real Crystal repository without modifying any file under `src/` or `spec/`, and without paid CI.
+This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lukas8219/crystal-verifier) (pinned at `2e9a0e705746ccab042207a866837fd37fdf2ab3`) into a real Crystal repository without modifying any file under `src/` or `spec/`, and without paid CI.
 
 ## Layout
 
 - `formal/verifier.toml` — repository-specific manifest:
   - `shared_roots`: `LavinMQ::Server`, `LavinMQ::VHost`, `LavinMQ::DefinitionsStore`, `LavinMQ::MQTT::Broker`
-    (Using fully qualified roots avoids false positives on unrelated `*::Server` classes such as `HTTP::Server`, reducing baseline findings from 279 to 264.)
+    (Using fully qualified roots avoids false positives on unrelated `*::Server` classes such as `HTTP::Server`, reducing initial baseline findings from 279 to 264.)
   - `[guarded_by]`: lock annotations for shared mutable fields across `Queue`, `Channel`, `Consumer`, `Client`, and `VHost`.
   - `[invariants]`: consumer prefetch and channel unacked invariants.
   - `[slices]`: scoped proof slices tracked by `drift.lock`:
     - `m1_core` (`RingConsistentHasher`, `LavinMQ::MQTT::PacketIdLog`, `LavinMQ::AMQP::TopicExchange`, `LavinMQ::AMQP::TopicBindingKey`)
     - `prefetch` (`LavinMQ::AMQP::Consumer`, `LavinMQ::AMQP::Channel`)
+    - `pure_models` (`LavinMQ::SegmentPosition`, `LavinMQ::MQTT::OutboundPacketIds::State`)
     - `raft` (`LavinMQ::Clustering::Raft*`)
     - `storage` (`LavinMQ::MessageStore`, `MFile`, `LavinMQ::Clustering::Replication::Follower`)
-- `formal/mt_baseline.json` — line-number-resilient multiset baseline ratchet (264 entries across 493 types and 5,319 functions).
+- `formal/mt_baseline.json` — line-number-resilient multiset baseline ratchet (291 entries across 493 types and 5,319 functions after P5a complete block/control-flow lowering).
 - `formal/drift.lock` — SHA-256 AST drift hashes per verified slice (computed in a single closed-world semantic pass).
 - `formal/lean/` — standalone Lean 4 project (`LavinMQFormal`) requiring `CrystalVerifier` via `subDir = "lean"`:
+  - `LavinMQFormal/Extracted.lean` — auto-emitted from Crystal source via `crystal-verifier emit-lean --slice pure_models` (zero manual edits)
   - `safeRaftNextIndex_no_overflow` (+ `_nonvacuous`)
   - `lavinmq_consumer_prefetch_never_stalls` (+ `_nonvacuous`, reusing `CrystalCSL`)
   - `lavinmq_storage_recovery_idempotent` (reusing `CrystalStorage`)
   - `lavinmq_storage_drops_partial_tail` (+ `_nonvacuous`, reusing `CrystalStorage`)
+  - `segmentPosition_cmp_refl`, `segmentPosition_cmp_antisym`, `segmentPosition_cmp_ignores_priority` (over auto-emitted `LavinMQ_SegmentPosition_cmp`)
+  - `outboundPacketState_in_window_disjoint_resend` (over auto-emitted `LavinMQ_MQTT_OutboundPacketIds_State_in_window?` / `resend?`)
 - `formal/verify.sh` — local verification entry point (runs fast sweep ratchet + drift lock check; rebuilds and audits `formal/lean/` only on drift exit code `2` or `--force-lean`).
 
 ## Local Setup
@@ -57,6 +61,12 @@ crystal-verifier sweep -m formal/verifier.toml --update-baseline \
 # Update slice drift hashes after updating and auditing proofs
 crystal-verifier drift -m formal/verifier.toml --update \
   --crystal-path "lib:$(crystal env CRYSTAL_PATH)"
+
+# Regenerate Lean 4 definitions directly from pure Crystal source
+crystal-verifier emit-lean -m formal/verifier.toml --slice pure_models \
+  --namespace LavinMQFormal.Extracted \
+  --crystal-path "lib:$(crystal env CRYSTAL_PATH)" \
+  -o formal/lean/LavinMQFormal/Extracted.lean
 ```
 
 ## Recorded Outputs (against `main` @ `22e14a3b`)
@@ -95,10 +105,11 @@ Build completed successfully.
 
 | Slice | Hash Prefix | Types | Functions |
 | --- | --- | ---: | ---: |
-| `m1_core` | `d45d1dfcc013` | 11 | 73 |
-| `prefetch` | `fd0100792127` | 9 | 172 |
-| `raft` | `740c95fbbee6` | 43 | 535 |
-| `storage` | `846a331803f8` | 13 | 203 |
+| `m1_core` | `d6c60319511d` | 11 | 73 |
+| `prefetch` | `e4b4537ffb77` | 9 | 172 |
+| `pure_models` | `4ab8d71410a1` | 2 | 25 |
+| `raft` | `1f86bcc7cdf6` | 43 | 535 |
+| `storage` | `830721875ce4` | 13 | 203 |
 
 ## Precision Evolution
 
@@ -110,6 +121,7 @@ Build completed successfully.
 | P3 (`ConfinementAnalyzer`) | `104c33b` | 203 | 0 | 33 | 135 | 0 | 35 | 0 | -16 (0 `MT001`, -16 `MT002`, 0 `MT007`, 0 `MT008`) |
 | P4 (`MhpAnalyzer`) | `22df362` | 200 | 0 | 30 | 135 | 0 | 35 | 0 | -3 (-3 `MT001`, 0 `MT002`, 0 `MT007`, 0 `MT008`) |
 | P5a (General Block Lowering) | `b784394` | 291 | 9 | 32 | 187 | 1 | 62 | 0 | +91 (+9 `MT000`, +2 `MT001`, +52 `MT002`, +1 `MT006`, +27 `MT007`, 0 `MT008`) |
+| P5b (`emit-lean` Pure Emission) | `2e9a0e7` | 291 | 9 | 32 | 187 | 1 | 62 | 0 | 0 (2 auto-emitted types, 9 funcs, 4 new Lean theorems, 5/5 drift slices) |
 
 **Cumulative P0 -> P4 (prior incomplete lowering):** `264 -> 200` (**-64 findings, -24.2%**).
 **Cumulative P0 -> P5a (complete block/control-flow visibility):** `264 -> 291` (**+27 findings**; previously hidden block/rescue/expression-position code now audited accurately).
@@ -171,3 +183,18 @@ CRYSTAL_PATH="lib:$(crystal env CRYSTAL_PATH)" crystal eval -Dverify_confinement
   - **`MT007_UNGUARDED_FIELD_ACCESS` (+27, 35 -> 62)**: newly visible accesses in `LavinMQ::AMQP::Channel#@unacked` (+18, still matching manifest's `@unacked_lock` vs `@unack_lock`), `LavinMQ::AMQP::Consumer#@unacked` (+2), and `LavinMQ::AMQP::Queue#@msg_store` (+7).
   - **`MT008_CONFINEMENT_BREACH` (0 -> 0)**.
 - **4/4 drift slices unchanged** (`m1_core`, `prefetch`, `raft`, `storage`), and `./formal/verify.sh` passes cleanly.
+
+### P5b: Auto-Emitted Pure Crystal Functions in Lean 4 (`2e9a0e7`)
+
+- Added `PureFunctionEmitter`, `LeanEmitter.emit_pure_module`, and CLI command `crystal-verifier emit-lean` (`crystal-verifier` @ `2e9a0e705746ccab042207a866837fd37fdf2ab3`, pinned in `formal/lean/lakefile.toml`).
+- Fixed real-world Crystal extraction gaps surfaced on LavinMQ: `CirDumper` extracts `Crystal::EnumType` member names into `CIR::TypeDef#variants` and falls back to `"Unknown"` (instead of spurious `"Nil"`) when unspecialized `Def` AST nodes omit return types; `PureFunctionEmitter` strips leading `::` on type names, infers Lean return types for `"Unknown"` pure methods, emits `true` for `nil.nil?`, and emits `()` for non-`Option` `lit_nil` (coercing `()`/`none` -> `none` for `Option`).
+- Added slice `pure_models = ["LavinMQ::SegmentPosition", "LavinMQ::MQTT::OutboundPacketIds::State"]` to `formal/verifier.toml` and updated `formal/drift.lock` (5 slices clean: `m1_core`, `prefetch`, `pure_models`, `raft`, `storage`; hashes updated where `EnumType` variants and honest `Unknown` return types are now hashed).
+- Generated `formal/lean/LavinMQFormal/Extracted.lean` directly from LavinMQ's Crystal source with **zero manual edits** (2 types, 9 functions, 0 skipped types, 16 skipped non-pure/unsupported functions, `drift=4ab8d71410a1`):
+  - `LavinMQ_MQTT_OutboundPacketIds_State` (all 7 variants + 7 predicates), `in_window?`, `resend?`
+  - `LavinMQ_SegmentPosition` (all 6 fields), `bytesize`, `delay`, `has_dlx?`, `position`, `priority`, `segment`, `LavinMQ_SegmentPosition_cmp` (`rawSpaceshipInt` on `segment` then `position`)
+- Proved 4 unconditional theorems in `formal/lean/LavinMQFormal.lean` directly over `LavinMQFormal.Extracted`:
+  - `segmentPosition_cmp_refl`
+  - `segmentPosition_cmp_antisym`
+  - `segmentPosition_cmp_ignores_priority`
+  - `outboundPacketState_in_window_disjoint_resend`
+- `./formal/verify.sh --force-lean` PASS: baseline ratchet clean (`unchanged=291, resolved=0, filtered=0`), 5/5 drift slices clean, `lake build` PASS, `audit_axioms.sh` PASS across 2 module(s) (`LavinMQFormal`, `LavinMQFormal.Extracted`) with `lean4checker --fresh`, strict `{propext, Quot.sound, Classical.choice}`, AST scan, and non-vacuity witnesses.

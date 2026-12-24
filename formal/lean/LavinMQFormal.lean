@@ -2,6 +2,7 @@ import CrystalPrelude
 import CrystalStd
 import CrystalCSL
 import CrystalStorage
+import LavinMQFormal.Extracted
 
 /-!
 # LavinMQ Domain Proofs
@@ -110,5 +111,33 @@ theorem lavinmq_storage_drops_partial_tail_nonvacuous :
     ∃ (entries : List (List UInt8)) (next : List UInt8) (k : Nat),
       AllValidEntries entries ∧ ValidEntry next ∧ k < (encodeFrame next).length :=
   partial_unsynced_tail_discarded_cleanly_nonvacuous
+
+/-! ## P5b: Theorems over Auto-Emitted Pure Crystal Functions (`LavinMQFormal.Extracted`) -/
+
+open LavinMQFormal.Extracted in
+theorem segmentPosition_cmp_refl (a : LavinMQ_SegmentPosition) :
+    LavinMQ_SegmentPosition_cmp a a = 0 := by
+  simp [LavinMQ_SegmentPosition_cmp, CrystalVerifier.rawSpaceshipInt]
+
+open LavinMQFormal.Extracted in
+theorem segmentPosition_cmp_antisym (a b : LavinMQ_SegmentPosition) :
+    LavinMQ_SegmentPosition_cmp a b = -(LavinMQ_SegmentPosition_cmp b a) := by
+  simp only [LavinMQ_SegmentPosition_cmp, CrystalVerifier.rawSpaceshipInt, Int.ofNat_eq_coe,
+    Int.ofNat_lt, gt_iff_lt, beq_iff_eq]
+  split <;> split <;> simp_all <;> split <;> split <;> omega
+
+open LavinMQFormal.Extracted in
+theorem segmentPosition_cmp_ignores_priority
+    (a b : LavinMQ_SegmentPosition) (p1 p2 : BitVec 8) :
+    LavinMQ_SegmentPosition_cmp { a with priority := p1 } { b with priority := p2 } =
+      LavinMQ_SegmentPosition_cmp a b := by
+  rfl
+
+open LavinMQFormal.Extracted in
+theorem outboundPacketState_in_window_disjoint_resend
+    (s : LavinMQ_MQTT_OutboundPacketIds_State) :
+    ¬ (LavinMQ_MQTT_OutboundPacketIds_State_in_window? s = true ∧
+       LavinMQ_MQTT_OutboundPacketIds_State_resend? s = true) := by
+  cases s <;> decide
 
 end LavinMQFormal

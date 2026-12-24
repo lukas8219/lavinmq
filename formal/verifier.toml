@@ -25,6 +25,7 @@ m1_core = ["RingConsistentHasher", "LavinMQ::MQTT::PacketIdLog", "LavinMQ::AMQP:
 prefetch = ["LavinMQ::AMQP::Consumer", "LavinMQ::AMQP::Channel"]
 raft = ["LavinMQ::Clustering::Raft*"]
 storage = ["LavinMQ::MessageStore", "MFile", "LavinMQ::Clustering::Replication::Follower"]
+pure_models = ["LavinMQ::SegmentPosition", "LavinMQ::MQTT::OutboundPacketIds::State"]
 
 [confined]
 "LavinMQ::MQTT::OutboundPacketIds" = ["caller:LavinMQ::MQTT::Session"]
