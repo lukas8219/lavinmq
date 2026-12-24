@@ -1,0 +1,101 @@
+# Formal Verification Setup for LavinMQ
+
+This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lukas8219/crystal-verifier) (pinned at `29c1bef3ab5d8ce7641af31b1fe1ffe4bdec0b74`) into a real Crystal repository without modifying any file under `src/` or `spec/`, and without paid CI.
+
+## Layout
+
+- `formal/verifier.toml` — repository-specific manifest:
+  - `shared_roots`: `LavinMQ::Server`, `LavinMQ::VHost`, `LavinMQ::DefinitionsStore`, `LavinMQ::MQTT::Broker`
+    (Using fully qualified roots avoids false positives on unrelated `*::Server` classes such as `HTTP::Server`, reducing baseline findings from 279 to 264.)
+  - `[guarded_by]`: lock annotations for shared mutable fields across `Queue`, `Channel`, `Consumer`, `Client`, and `VHost`.
+  - `[invariants]`: consumer prefetch and channel unacked invariants.
+  - `[slices]`: scoped proof slices tracked by `drift.lock`:
+    - `m1_core` (`RingConsistentHasher`, `LavinMQ::MQTT::PacketIdLog`, `LavinMQ::AMQP::TopicExchange`, `LavinMQ::AMQP::TopicBindingKey`)
+    - `prefetch` (`LavinMQ::AMQP::Consumer`, `LavinMQ::AMQP::Channel`)
+    - `raft` (`LavinMQ::Clustering::Raft*`)
+    - `storage` (`LavinMQ::MessageStore`, `MFile`, `LavinMQ::Clustering::Replication::Follower`)
+- `formal/mt_baseline.json` — line-number-resilient multiset baseline ratchet (264 entries across 493 types and 5,319 functions).
+- `formal/drift.lock` — SHA-256 AST drift hashes per verified slice (computed in a single closed-world semantic pass).
+- `formal/lean/` — standalone Lean 4 project (`LavinMQFormal`) requiring `CrystalVerifier` via `subDir = "lean"`:
+  - `safeRaftNextIndex_no_overflow` (+ `_nonvacuous`)
+  - `lavinmq_consumer_prefetch_never_stalls` (+ `_nonvacuous`, reusing `CrystalCSL`)
+  - `lavinmq_storage_recovery_idempotent` (reusing `CrystalStorage`)
+  - `lavinmq_storage_drops_partial_tail` (+ `_nonvacuous`, reusing `CrystalStorage`)
+- `formal/verify.sh` — local verification entry point (runs fast sweep ratchet + drift lock check; rebuilds and audits `formal/lean/` only on drift exit code `2` or `--force-lean`).
+
+## Local Setup
+
+Install the optional `pre-push` hook so checks run locally with zero CI cost:
+
+```bash
+ln -sf ../../formal/verify.sh .git/hooks/pre-push
+```
+
+Override binary paths if needed:
+
+```bash
+export CRYSTAL_VERIFIER=/path/to/crystal-verifier/bin/crystal-verifier
+export AUDIT_AXIOMS_SCRIPT=/path/to/crystal-verifier/scripts/audit_axioms.sh
+```
+
+## Day-to-Day Commands
+
+```bash
+# Fast path (sweep ratchet + slice drift check; skips Lean when clean)
+./formal/verify.sh
+
+# Limit ratchet failures to files touched vs main
+./formal/verify.sh --git-diff main
+
+# Force full Lean build + lean4checker + axiom whitelist + non-vacuity audit
+./formal/verify.sh --force-lean
+
+# Re-baseline after resolving findings (or intentionally accepting changes)
+crystal-verifier sweep -m formal/verifier.toml --update-baseline \
+  --crystal-path "lib:$(crystal env CRYSTAL_PATH)"
+
+# Update slice drift hashes after updating and auditing proofs
+crystal-verifier drift -m formal/verifier.toml --update \
+  --crystal-path "lib:$(crystal env CRYSTAL_PATH)"
+```
+
+## Recorded Outputs (against `main` @ `22e14a3b`)
+
+### `./formal/verify.sh` (fast path)
+
+```text
+[verify] Running static sweep ratchet ...
+Baseline ratchet PASS: 0 new findings (unchanged=264, resolved=0, filtered=0)
+Swept 493 types, 5319 functions -> 264 diagnostics {"MT002_COLLECTION_RACE" => 157, "MT001_MULTIWORD_TEARING" => 69, "MT007_UNGUARDED_FIELD_ACCESS" => 38}
+[verify] Checking verified-slice drift lock ...
+Drift check PASS: 4 slice(s) clean ["m1_core", "prefetch", "raft", "storage"]
+[verify] Drift lock clean; skipping Lean rebuild (use --force-lean to override).
+```
+
+### `./formal/verify.sh --force-lean` (full path)
+
+```text
+[verify] Running static sweep ratchet ...
+Baseline ratchet PASS: 0 new findings (unchanged=264, resolved=0, filtered=0)
+Swept 493 types, 5319 functions -> 264 diagnostics {"MT002_COLLECTION_RACE" => 157, "MT001_MULTIWORD_TEARING" => 69, "MT007_UNGUARDED_FIELD_ACCESS" => 38}
+[verify] Checking verified-slice drift lock ...
+Drift check PASS: 4 slice(s) clean ["m1_core", "prefetch", "raft", "storage"]
+[verify] --force-lean set; rebuilding and auditing formal/lean ...
+Build completed successfully.
+[audit] Building Lean workspace in /home/antigravity/lukas8219/lavinmq/formal/lean ...
+Build completed successfully.
+[audit] Running syntactic TCB / forbidden-construct scan ...
+[audit] Running lean4checker --fresh over built modules ...
+[audit] Checking #print axioms whitelist {propext, Quot.sound, Classical.choice} ...
+[audit] Checking Non-Vacuity Witnesses (*_nonvacuous) for conditional theorems ...
+[audit] PASS: lean4checker --fresh, strict axiom whitelist, AST scan, and non-vacuity witnesses all succeeded (1 module(s)).
+```
+
+### Slice Drift Lock Summary (`formal/drift.lock`)
+
+| Slice | Hash Prefix | Types | Functions |
+| --- | --- | ---: | ---: |
+| `m1_core` | `d45d1dfcc013` | 11 | 73 |
+| `prefetch` | `fd0100792127` | 9 | 172 |
+| `raft` | `740c95fbbee6` | 43 | 535 |
+| `storage` | `846a331803f8` | 13 | 203 |

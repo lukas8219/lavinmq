@@ -1,0 +1,12 @@
+name = "LavinMQFormal"
+version = "0.1.0"
+defaultTargets = ["LavinMQFormal"]
+
+[[require]]
+name = "CrystalVerifier"
+git = "https://github.com/lukas8219/crystal-verifier.git"
+rev = "29c1bef3ab5d8ce7641af31b1fe1ffe4bdec0b74"
+subDir = "lean"
+
+[[lean_lib]]
+name = "LavinMQFormal"

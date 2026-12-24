@@ -1,0 +1,1326 @@
+{
+  "version": "0.1",
+  "crystal_version": "1.22.3",
+  "entries": [
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@consumer_timeout : (UInt64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@delayed_retry_max : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@delayed_retry_min : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@delayed_retry_multiplier : (Int32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@delivery_limit : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@expires : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@max_age : (Time::MonthSpan | Time::Span | Nil) (24 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@max_length : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@max_length_bytes : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue::Settings#@message_ttl : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@consumer_timeout : (UInt64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@deliver_loop_idle_timeout : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@heartbeat_timeout_grace : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@http_api_force_close_timeout : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@oauth_issuer_url : (URI | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@oauth_jwks_cache_ttl : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@oauth_mgmt_base_url : (URI | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@tcp_keepalive : (Tuple(Int32, Int32, Int32) | Nil) (24 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@tcp_recv_buffer_size : (Int32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@tcp_send_buffer_size : (Int32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::ConnectionInfo#@local_address : LavinMQ::ConnectionInfo::IPAddress (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::ConnectionInfo#@remote_address : LavinMQ::ConnectionInfo::IPAddress (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::OutboundPacketIds::Entry#@sp : (LavinMQ::SegmentPosition | Nil) (32 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session::Delivery#@envelope : LavinMQ::Envelope (96 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session::Delivery#@packet_id : (UInt16 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::SNIHost#@amqp_tls_context : (OpenSSL::SSL::Context::Server | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::SNIHost#@amqp_tls_verify_peer : (Bool | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::SNIHost#@http_tls_context : (OpenSSL::SSL::Context::Server | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::SNIHost#@http_tls_verify_peer : (Bool | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::SNIHost#@mqtt_tls_context : (OpenSSL::SSL::Context::Server | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::SNIHost#@mqtt_tls_verify_peer : (Bool | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Server#@stats_rates_collection_duration_seconds : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Server#@stats_system_collection_duration_seconds : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::VHost#@max_connections : (Int32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "",
+      "message": "unsynchronized shared mutable ivar LavinMQ::VHost#@max_queues : (Int32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/amqp/argument/dead_lettering.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Argument::DeadLettering::DeadLetterer#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Client#@heartbeat_interval_ms : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Client#@last_recv_frame : Time::Instant (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Client#@last_sent_frame : Time::Instant (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Client#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/config/options.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@amqp_consumer_timeout : (UInt64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/deduplication.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Deduplication::Deduper#@default_ttl : (UInt32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::DefinitionsStore#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/federation/link.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Federation::Upstream::ExchangeLink#@consumer_ex : (AMQP::Client::Exchange | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Federation::Upstream#@expires : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Federation::Upstream#@msg_ttl : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Federation::Upstream#@reconnect_delay : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Federation::UpstreamStore#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/ip_matcher.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::IPMatcher#@mask : Slice(UInt8) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/ip_matcher.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::IPMatcher#@network : Slice(UInt8) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/message.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::BytesMessage#@body : Slice(UInt8) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/message.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Envelope#@message : LavinMQ::BytesMessage (56 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/message.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Envelope#@segment_position : LavinMQ::SegmentPosition (24 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/client.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Client#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/client.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Client#@permission_context : LavinMQ::MQTT::PermissionService::Context (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/client.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Client#@will : (MQTT::Protocol::Will | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/packet_id_log.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::PacketIdLog#@compacted_at : (Time::Instant | Nil) (24 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session#@last_get_time : (Time::Instant | Nil) (24 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session#@max_length : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session#@max_length_bytes : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session#@permission_context : LavinMQ::MQTT::PermissionService::Context (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/server.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Server#@gc_stats : GC::ProfStats (96 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/server.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Server#@stats_collection_duration_seconds_total : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/shovel/runner.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Shovel::Runner#@delivery_backoff : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/shovel/runner.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::Shovel::Runner#@reconnect_delay : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/unacked_message.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::UnackedMessage#@delivered_at : Time::Instant (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT001_MULTIWORD_TEARING",
+      "file": "src/lavinmq/vhost.cr",
+      "message": "unsynchronized shared mutable ivar LavinMQ::VHost#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Auth::PermissionCache#@cache without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Auth::PermissionCache#@cache without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::Auth::PermissionCache#@cache without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/argument/dead_lettering.cr",
+      "message": "unsynchronized Deque#empty? on shared LavinMQ::AMQP::Argument::DeadLettering::Tasks#@pending_tasks without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/argument/dead_lettering.cr",
+      "message": "unsynchronized Deque#shift? on shared LavinMQ::AMQP::Argument::DeadLettering::Tasks#@pending_tasks without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#delete on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user.cr",
+      "message": "unsynchronized Hash#map on shared LavinMQ::Auth::User#@permissions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#each on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/auth/user_store.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::Auth::UserStore#@users without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::DefinitionsStore#@queues without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::DefinitionsStore#@sessions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@queues without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DefinitionsStore#@sessions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::DefinitionsStore#@queues without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::DefinitionsStore#@sessions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#any? on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::DefinitionsStore#@queues without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::DefinitionsStore#@sessions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::DefinitionsStore#@queues without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::DefinitionsStore#@sessions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::DefinitionsStore#@queues without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::DefinitionsStore#@sessions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::DefinitionsStore#@queues without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::DefinitionsStore#@sessions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::DefinitionsStore#@exchanges without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::DefinitionsStore#@queues without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/definitions_store.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::DefinitionsStore#@sessions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/direct_reply_consumer_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::DirectReplyConsumerStore#@consumers without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/direct_reply_consumer_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::DirectReplyConsumerStore#@consumers without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/direct_reply_consumer_store.cr",
+      "message": "unsynchronized Hash#delete on shared LavinMQ::DirectReplyConsumerStore#@consumers without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/direct_reply_consumer_store.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::DirectReplyConsumerStore#@consumers without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Federation::Upstream#@ex_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Federation::Upstream#@q_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Federation::Upstream#@ex_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Federation::Upstream#@ex_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::Federation::Upstream#@ex_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::Federation::Upstream#@ex_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::Federation::Upstream#@q_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::Federation::Upstream#@q_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#delete on shared LavinMQ::Federation::Upstream#@ex_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#delete on shared LavinMQ::Federation::Upstream#@q_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::Federation::Upstream#@ex_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::Federation::Upstream#@q_links without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::Federation::UpstreamStore#@upstreams without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Federation::UpstreamStore#@upstream_set_configs without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Federation::UpstreamStore#@upstream_sets without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Federation::UpstreamStore#@upstreams without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Federation::UpstreamStore#@upstreams without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Federation::UpstreamStore#@upstream_sets without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Federation::UpstreamStore#@upstreams without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Federation::UpstreamStore#@upstreams without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#delete on shared LavinMQ::Federation::UpstreamStore#@upstreams without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#each on shared LavinMQ::Federation::UpstreamStore#@upstream_sets without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::Federation::UpstreamStore#@upstream_sets without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::Federation::UpstreamStore#@upstreams without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::Federation::UpstreamStore#@upstreams without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/federation/upstream_store.cr",
+      "message": "unsynchronized Hash#select on shared LavinMQ::Federation::UpstreamStore#@upstream_set_configs without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#delete on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#reject! on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/packet_id_log.cr",
+      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::PacketIdLog#@publish_sent without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/packet_id_log.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::MQTT::PacketIdLog#@publish_sent without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/packet_id_log.cr",
+      "message": "unsynchronized Set#each on shared LavinMQ::MQTT::PacketIdLog#@awaiting_pubrel without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/packet_id_log.cr",
+      "message": "unsynchronized Set#size on shared LavinMQ::MQTT::PacketIdLog#@awaiting_pubrel without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/permission_service.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::MQTT::PermissionService#@groups without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/permission_service.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::MQTT::PermissionService#@groups without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/permission_service.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::MQTT::PermissionService#@groups without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/permission_service.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::MQTT::PermissionService#@groups without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/permission_service.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::MQTT::PermissionService#@groups without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/permission_service.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::MQTT::PermissionService#@groups without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/publish_context.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::MQTT::PublishContext#@outcomes without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::MQTT::Session#@subscriptions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized Hash#clear on shared LavinMQ::MQTT::Session#@subscriptions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized Hash#delete on shared LavinMQ::MQTT::Session#@subscriptions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::Session#@subscriptions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/mqtt/session.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::MQTT::Session#@subscriptions without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/server.cr",
+      "message": "unsynchronized Deque#push on shared LavinMQ::Server#@disk_free_log without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/server.cr",
+      "message": "unsynchronized Deque#push on shared LavinMQ::Server#@disk_total_log without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/server.cr",
+      "message": "unsynchronized Deque#push on shared LavinMQ::Server#@rss_log without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/server.cr",
+      "message": "unsynchronized Deque#shift on shared LavinMQ::Server#@disk_free_log without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/server.cr",
+      "message": "unsynchronized Deque#shift on shared LavinMQ::Server#@disk_total_log without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/server.cr",
+      "message": "unsynchronized Deque#shift on shared LavinMQ::Server#@rss_log without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#empty? on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/shovel/store.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::Shovel::Store#@shovels without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/sni_config.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::SNIManager#@hosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/sni_config.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::SNIManager#@wildcard_hosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/sni_config.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::SNIManager#@hosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/sni_config.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::SNIManager#@wildcard_hosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/sni_config.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::SNIManager#@wildcard_hosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#[] on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#[]= on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#[]? on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#each on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#each_value on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#first_value? on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#has_key? on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#size on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT002_COLLECTION_RACE",
+      "file": "src/lavinmq/vhost_store.cr",
+      "message": "unsynchronized Hash#values on shared LavinMQ::VHostStore#@vhosts without a lock (data race under -Dpreview_mt)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#unacked at :10:11; requires capability @unacked_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@has_capacity in LavinMQ::AMQP::Consumer#has_capacity at :12:11; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::MQTT::Client#@socket in LavinMQ::MQTT::Client#socket at :57:11; requires capability @write_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/channel.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_ack at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:587:19; requires capability @unacked_lock (held: @unack_lock)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/channel.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_nack at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:658:19; requires capability @unacked_lock (held: @unack_lock)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/channel.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_reject at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:630:16; requires capability @unacked_lock (held: @unack_lock)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/channel.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#check_consumer_timeout at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:910:11; requires capability @unacked_lock (held: @unack_lock)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/channel.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#close@1 at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:862:11; requires capability @unacked_lock (held: @unack_lock)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/channel.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#close@1 at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:869:11; requires capability @unacked_lock (held: @unack_lock)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/channel.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#has_capacity? at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:927:28; requires capability @unacked_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/channel.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#next_delivery_tag at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:897:13; requires capability @unacked_lock (held: @unack_lock)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Client#@socket in LavinMQ::AMQP::Client#close at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/client.cr:614:18; requires capability @write_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Client#@socket in LavinMQ::AMQP::Client#close_socket at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/client.cr:597:18; requires capability @write_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Client#@socket in LavinMQ::AMQP::Client#read_loop at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/client.cr:152:44; requires capability @write_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/client.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Client#@socket in LavinMQ::AMQP::Client#socket_reads at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/client.cr:250:18; requires capability @write_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@has_capacity in LavinMQ::AMQP::Consumer#ack at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:258:9; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@has_capacity in LavinMQ::AMQP::Consumer#close at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:42:9; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@has_capacity in LavinMQ::AMQP::Consumer#deliver at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:236:11; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@has_capacity in LavinMQ::AMQP::Consumer#prefetch_count= at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:77:9; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@has_capacity in LavinMQ::AMQP::Consumer#reject at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:263:9; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@has_capacity in LavinMQ::AMQP::Consumer#wait_for_capacity at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:221:13; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@unacked in LavinMQ::AMQP::Consumer#ack at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:257:19; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@unacked in LavinMQ::AMQP::Consumer#deliver at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:235:21; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@unacked in LavinMQ::AMQP::Consumer#prefetch_count= at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:77:45; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@unacked in LavinMQ::AMQP::Consumer#reject at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:262:19; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/consumer.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Consumer#@unacked in LavinMQ::AMQP::Consumer#unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/consumer.cr:81:9; requires capability @capacity_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#drop_overflow at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:1218:17; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#drop_redelivered at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:1260:17; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#empty? at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:852:7; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#message_count at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:848:7; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#pause_on_store_error at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:902:16; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#publish_internal at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:1139:39; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#reject_on_overflow? at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:1181:12; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#reject_on_overflow? at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:1188:12; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#restore_state at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:384:10; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#rm_consumer at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:1673:55; requires capability @msg_store_lock (held: @consumers_lock)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#should_start_expire_fiber? at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:473:23; requires capability @msg_store_lock (held: none)"
+    },
+    {
+      "code": "MT007_UNGUARDED_FIELD_ACCESS",
+      "file": "src/lavinmq/amqp/queue/queue.cr",
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Queue#@msg_store in LavinMQ::AMQP::Queue#should_start_expire_fiber? at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/queue/queue.cr:476:23; requires capability @msg_store_lock (held: none)"
+    }
+  ]
+}

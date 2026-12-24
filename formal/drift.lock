@@ -1,0 +1,45 @@
+{
+  "version": "0.1",
+  "entrypoint": "src/lavinmq.cr",
+  "crystal_version": "1.22.3",
+  "slices": {
+    "m1_core": {
+      "drift_hash": "d45d1dfcc01368f6048df83c400240aaab97167ecd0efb3c58fd1473e906a694",
+      "types_count": 11,
+      "functions_count": 73,
+      "targets": [
+        "RingConsistentHasher",
+        "LavinMQ::MQTT::PacketIdLog",
+        "LavinMQ::AMQP::TopicExchange",
+        "LavinMQ::AMQP::TopicBindingKey"
+      ]
+    },
+    "prefetch": {
+      "drift_hash": "fd01007921279badde9a7cdcd299fbe13282bb7592556f8e6b667fc2a29a14b5",
+      "types_count": 9,
+      "functions_count": 172,
+      "targets": [
+        "LavinMQ::AMQP::Consumer",
+        "LavinMQ::AMQP::Channel"
+      ]
+    },
+    "raft": {
+      "drift_hash": "740c95fbbee686a7a0862c5fc02903b5c806d62a4e593a1df8ae868017b21d62",
+      "types_count": 43,
+      "functions_count": 535,
+      "targets": [
+        "LavinMQ::Clustering::Raft*"
+      ]
+    },
+    "storage": {
+      "drift_hash": "846a331803f838d901e0c2767ff2f16fae86b3090e19c6c7d6a97f1f4ed7cb17",
+      "types_count": 13,
+      "functions_count": 203,
+      "targets": [
+        "LavinMQ::MessageStore",
+        "MFile",
+        "LavinMQ::Clustering::Replication::Follower"
+      ]
+    }
+  }
+}
