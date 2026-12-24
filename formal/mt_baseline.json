@@ -55,81 +55,6 @@
     {
       "code": "MT001_MULTIWORD_TEARING",
       "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@consumer_timeout : (UInt64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@deliver_loop_idle_timeout : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@heartbeat_timeout_grace : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@http_api_force_close_timeout : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@oauth_issuer_url : (URI | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@oauth_jwks_cache_ttl : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@oauth_mgmt_base_url : (URI | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@tcp_keepalive : (Tuple(Int32, Int32, Int32) | Nil) (24 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@tcp_recv_buffer_size : (Int32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@tcp_send_buffer_size : (Int32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::ConnectionInfo#@local_address : LavinMQ::ConnectionInfo::IPAddress (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::ConnectionInfo#@remote_address : LavinMQ::ConnectionInfo::IPAddress (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::OutboundPacketIds::Entry#@sp : (LavinMQ::SegmentPosition | Nil) (32 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session::Delivery#@envelope : LavinMQ::Envelope (96 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session::Delivery#@packet_id : (UInt16 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
       "message": "unsynchronized shared mutable ivar LavinMQ::SNIHost#@amqp_tls_context : (OpenSSL::SSL::Context::Server | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
     },
     {
@@ -179,16 +104,6 @@
     },
     {
       "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/amqp/argument/dead_lettering.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Argument::DeadLettering::DeadLetterer#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/amqp/client.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Client#@heartbeat_interval_ms : (Int64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
       "file": "src/lavinmq/amqp/client.cr",
       "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Client#@last_recv_frame : Time::Instant (16 bytes > 8) may tear under -Dpreview_mt"
     },
@@ -196,31 +111,6 @@
       "code": "MT001_MULTIWORD_TEARING",
       "file": "src/lavinmq/amqp/client.cr",
       "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Client#@last_sent_frame : Time::Instant (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/amqp/client.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Client#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/amqp/queue/queue.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::AMQP::Queue#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/config/options.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Config#@amqp_consumer_timeout : (UInt64 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/deduplication.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Deduplication::Deduper#@default_ttl : (UInt32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/definitions_store.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::DefinitionsStore#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
     },
     {
       "code": "MT001_MULTIWORD_TEARING",
@@ -244,51 +134,6 @@
     },
     {
       "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/federation/upstream_store.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Federation::UpstreamStore#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/ip_matcher.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::IPMatcher#@mask : Slice(UInt8) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/ip_matcher.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::IPMatcher#@network : Slice(UInt8) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/message.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::BytesMessage#@body : Slice(UInt8) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/message.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Envelope#@message : LavinMQ::BytesMessage (56 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/message.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Envelope#@segment_position : LavinMQ::SegmentPosition (24 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/mqtt/client.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Client#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/mqtt/client.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Client#@permission_context : LavinMQ::MQTT::PermissionService::Context (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/mqtt/client.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Client#@will : (MQTT::Protocol::Will | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
       "file": "src/lavinmq/mqtt/packet_id_log.cr",
       "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::PacketIdLog#@compacted_at : (Time::Instant | Nil) (24 bytes > 8) may tear under -Dpreview_mt"
     },
@@ -296,11 +141,6 @@
       "code": "MT001_MULTIWORD_TEARING",
       "file": "src/lavinmq/mqtt/session.cr",
       "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session#@last_get_time : (Time::Instant | Nil) (24 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/mqtt/session.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::Session#@log : LavinMQ::Logger (16 bytes > 8) may tear under -Dpreview_mt"
     },
     {
       "code": "MT001_MULTIWORD_TEARING",
@@ -326,21 +166,6 @@
       "code": "MT001_MULTIWORD_TEARING",
       "file": "src/lavinmq/server.cr",
       "message": "unsynchronized shared mutable ivar LavinMQ::Server#@stats_collection_duration_seconds_total : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/shovel/runner.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Shovel::Runner#@delivery_backoff : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/shovel/runner.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Shovel::Runner#@reconnect_delay : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/unacked_message.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::UnackedMessage#@delivered_at : Time::Instant (16 bytes > 8) may tear under -Dpreview_mt"
     },
     {
       "code": "MT001_MULTIWORD_TEARING",
@@ -901,26 +726,6 @@
       "code": "MT002_COLLECTION_RACE",
       "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
       "message": "unsynchronized Hash#size on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/packet_id_log.cr",
-      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::PacketIdLog#@publish_sent without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/packet_id_log.cr",
-      "message": "unsynchronized Hash#size on shared LavinMQ::MQTT::PacketIdLog#@publish_sent without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/packet_id_log.cr",
-      "message": "unsynchronized Set#each on shared LavinMQ::MQTT::PacketIdLog#@awaiting_pubrel without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/packet_id_log.cr",
-      "message": "unsynchronized Set#size on shared LavinMQ::MQTT::PacketIdLog#@awaiting_pubrel without a lock (data race under -Dpreview_mt)"
     },
     {
       "code": "MT002_COLLECTION_RACE",

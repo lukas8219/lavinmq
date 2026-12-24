@@ -99,3 +99,17 @@ Build completed successfully.
 | `prefetch` | `fd0100792127` | 9 | 172 |
 | `raft` | `740c95fbbee6` | 43 | 535 |
 | `storage` | `846a331803f8` | 13 | 203 |
+
+## Precision Evolution
+
+| Step | `crystal-verifier` | Total | `MT001` | `MT002` | `MT007` | Delta vs Previous |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| P0 (baseline) | `29c1bef` | 264 | 69 | 157 | 38 | — |
+| P1 (`ImmutabilityAnalyzer`) | `2ede32e` | 225 | 34 | 153 | 38 | -39 (-35 `MT001`, -4 `MT002`, 0 `MT007`) |
+
+### P1: Write-Once-in-Initialize & Read-Only-After-Init (`2ede32e`)
+
+- **35 `MT001_MULTIWORD_TEARING` eliminated** (69 -> 34): fields on initialized types never written outside `initialize`, including `LavinMQ::Config` timeouts/URLs/buffer sizes, `LavinMQ::ConnectionInfo` addresses, `LavinMQ::Envelope`/`BytesMessage` fields, `LavinMQ::IPMatcher` masks/networks, `LavinMQ::Shovel::Runner` delays, `LavinMQ::UnackedMessage#@delivered_at`, `LavinMQ::MQTT::Client`/`Session` fields, and `@log` fields across brokers/clients/queues/stores.
+- **4 `MT002_COLLECTION_RACE` eliminated** (157 -> 153): `LavinMQ::MQTT::PacketIdLog#@publish_sent` (`each`, `size`) and `@awaiting_pubrel` (`each`, `size`). **Caveat:** `PacketIdLog` actually mutates those collections inside `yield` blocks passed to `append(...) { ... }`, which is synchronized under `@lock.synchronize` in source, but `CirDumper` does not yet lower non-`synchronize` `call.block` bodies into CIR.
+- **0 `MT007_UNGUARDED_FIELD_ACCESS` changed** (38 -> 38).
+- **0 new findings introduced** (39 removed, 0 added).
