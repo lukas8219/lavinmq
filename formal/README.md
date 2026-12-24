@@ -15,7 +15,7 @@ This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lu
     - `pure_models` (`LavinMQ::SegmentPosition`, `LavinMQ::MQTT::OutboundPacketIds::State`)
     - `raft` (`LavinMQ::Clustering::Raft*`)
     - `storage` (`LavinMQ::MessageStore`, `MFile`, `LavinMQ::Clustering::Replication::Follower`)
-- `formal/mt_baseline.json` — line-number-resilient multiset baseline ratchet (291 entries across 493 types and 5,319 functions after P5a complete block/control-flow lowering).
+- `formal/mt_baseline.json` — line-number-resilient multiset baseline ratchet (283 entries across 493 types and 5,319 functions after P5a lowering and `@unack_lock` manifest fix).
 - `formal/drift.lock` — SHA-256 AST drift hashes per verified slice (computed in a single closed-world semantic pass).
 - `formal/lean/` — standalone Lean 4 project (`LavinMQFormal`) requiring `CrystalVerifier` via `subDir = "lean"`:
   - `LavinMQFormal/Extracted.lean` — auto-emitted from Crystal source via `crystal-verifier emit-lean --slice pure_models` (zero manual edits)
@@ -122,9 +122,10 @@ Build completed successfully.
 | P4 (`MhpAnalyzer`) | `22df362` | 200 | 0 | 30 | 135 | 0 | 35 | 0 | -3 (-3 `MT001`, 0 `MT002`, 0 `MT007`, 0 `MT008`) |
 | P5a (General Block Lowering) | `b784394` | 291 | 9 | 32 | 187 | 1 | 62 | 0 | +91 (+9 `MT000`, +2 `MT001`, +52 `MT002`, +1 `MT006`, +27 `MT007`, 0 `MT008`) |
 | P5b (`emit-lean` Pure Emission) | `2e9a0e7` | 291 | 9 | 32 | 187 | 1 | 62 | 0 | 0 (2 auto-emitted types, 9 funcs, 4 new Lean theorems, 5/5 drift slices) |
+| Manifest fix (`@unack_lock`) | `2e9a0e7` | 283 | 9 | 32 | 187 | 1 | 54 | 0 | -8 (-8 `MT007` on `Channel#@unacked`) |
 
 **Cumulative P0 -> P4 (prior incomplete lowering):** `264 -> 200` (**-64 findings, -24.2%**).
-**Cumulative P0 -> P5a (complete block/control-flow visibility):** `264 -> 291` (**+27 findings**; previously hidden block/rescue/expression-position code now audited accurately).
+**Cumulative P0 -> P5b + `@unack_lock` fix:** `264 -> 283` (**+19 findings**; previously hidden block/rescue/expression-position code now audited accurately, with the `@unacked_lock` typo fixed).
 
 ### P1: Write-Once-in-Initialize & Read-Only-After-Init (`2ede32e`)
 
@@ -198,3 +199,13 @@ CRYSTAL_PATH="lib:$(crystal env CRYSTAL_PATH)" crystal eval -Dverify_confinement
   - `segmentPosition_cmp_ignores_priority`
   - `outboundPacketState_in_window_disjoint_resend`
 - `./formal/verify.sh --force-lean` PASS: baseline ratchet clean (`unchanged=291, resolved=0, filtered=0`), 5/5 drift slices clean, `lake build` PASS, `audit_axioms.sh` PASS across 2 module(s) (`LavinMQFormal`, `LavinMQFormal.Extracted`) with `lean4checker --fresh`, strict `{propext, Quot.sound, Classical.choice}`, AST scan, and non-vacuity witnesses.
+
+### Manifest Fix: `Channel#@unacked` Lock Name (`@unack_lock`)
+
+- Fixed `formal/verifier.toml` line 11 from `@unacked_lock` to `@unack_lock` (matching `src/lavinmq/amqp/channel.cr:76`).
+- **Sweep delta: `291 -> 283` (`MT007_UNGUARDED_FIELD_ACCESS`: `62 -> 54`, -8).**
+- Breakdown of the **19** remaining `Channel#@unacked` `MT007` hits:
+  - **17 callee-locked `yield` wrapper FPs** inside `notify_has_capacity { ... }` (`channel.cr:932-942`, which holds `@unack_lock.synchronize` around `yield`): `delete_unacked` (4), `delete_multiple_unacked` (5), `restore_unacked` (3), `basic_recover` (2), `process_tx_acks` (3).
+  - **2 real unguarded reads**: `Channel#unacked` getter and `Channel#next_delivery_tag` (`channel.cr:901`, reading `@unacked.size` right after `@unack_lock.synchronize` exits on line 898).
+- `./formal/verify.sh` PASS: baseline ratchet clean (`unchanged=283, resolved=0, filtered=0`), 5/5 drift slices clean (`m1_core`, `prefetch`, `pure_models`, `raft`, `storage`).
+

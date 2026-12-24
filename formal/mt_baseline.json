@@ -1150,7 +1150,7 @@
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#unacked at :10:11; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#unacked at :10:11; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
@@ -1165,132 +1165,92 @@
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_ack at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:587:19; requires capability @unacked_lock (held: @unack_lock)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_recover at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:764:13; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_nack at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:658:19; requires capability @unacked_lock (held: @unack_lock)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_recover at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:774:13; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_recover at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:764:13; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:555:19; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_recover at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:774:13; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:556:19; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#basic_reject at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:630:16; requires capability @unacked_lock (held: @unack_lock)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:561:19; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#check_consumer_timeout at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:910:11; requires capability @unacked_lock (held: @unack_lock)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:563:27; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#close@1 at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:862:11; requires capability @unacked_lock (held: @unack_lock)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:566:19; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#close@1 at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:869:11; requires capability @unacked_lock (held: @unack_lock)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:539:14; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:555:19; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:541:21; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:556:19; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:543:27; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:561:19; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:545:21; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:563:27; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#next_delivery_tag at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:901:70; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_multiple_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:566:19; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#process_tx_acks at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:1008:58; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:539:14; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#process_tx_acks at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:1012:27; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:541:21; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#process_tx_acks at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:1021:25; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:543:27; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#restore_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:724:19; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#delete_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:545:21; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#restore_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:724:75; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",
       "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#has_capacity? at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:927:28; requires capability @unacked_lock (held: @unack_lock)"
-    },
-    {
-      "code": "MT007_UNGUARDED_FIELD_ACCESS",
-      "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#next_delivery_tag at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:897:13; requires capability @unacked_lock (held: @unack_lock)"
-    },
-    {
-      "code": "MT007_UNGUARDED_FIELD_ACCESS",
-      "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#next_delivery_tag at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:901:70; requires capability @unacked_lock (held: none)"
-    },
-    {
-      "code": "MT007_UNGUARDED_FIELD_ACCESS",
-      "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#process_tx_acks at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:1008:58; requires capability @unacked_lock (held: none)"
-    },
-    {
-      "code": "MT007_UNGUARDED_FIELD_ACCESS",
-      "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#process_tx_acks at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:1012:27; requires capability @unacked_lock (held: none)"
-    },
-    {
-      "code": "MT007_UNGUARDED_FIELD_ACCESS",
-      "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#process_tx_acks at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:1021:25; requires capability @unacked_lock (held: none)"
-    },
-    {
-      "code": "MT007_UNGUARDED_FIELD_ACCESS",
-      "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#restore_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:724:19; requires capability @unacked_lock (held: none)"
-    },
-    {
-      "code": "MT007_UNGUARDED_FIELD_ACCESS",
-      "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#restore_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:724:75; requires capability @unacked_lock (held: none)"
-    },
-    {
-      "code": "MT007_UNGUARDED_FIELD_ACCESS",
-      "file": "src/lavinmq/amqp/channel.cr",
-      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#restore_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:725:13; requires capability @unacked_lock (held: none)"
+      "message": "MT007_UNGUARDED_FIELD_ACCESS: unguarded read of LavinMQ::AMQP::Channel#@unacked in LavinMQ::AMQP::Channel#restore_unacked at /home/antigravity/lukas8219/lavinmq/src/lavinmq/amqp/channel.cr:725:13; requires capability @unack_lock (held: none)"
     },
     {
       "code": "MT007_UNGUARDED_FIELD_ACCESS",

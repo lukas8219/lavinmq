@@ -8,7 +8,7 @@ drift_lock = "formal/drift.lock"
 [guarded_by]
 "LavinMQ::AMQP::Queue#@msg_store" = "@msg_store_lock"
 "LavinMQ::AMQP::Queue#@consumers" = "@consumers_lock"
-"LavinMQ::AMQP::Channel#@unacked" = "@unacked_lock"
+"LavinMQ::AMQP::Channel#@unacked" = "@unack_lock"
 "LavinMQ::AMQP::Consumer#@unacked" = "@capacity_lock"
 "LavinMQ::AMQP::Consumer#@has_capacity" = "@capacity_lock"
 "LavinMQ::AMQP::Client#@socket" = "@write_lock"
