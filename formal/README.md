@@ -1,6 +1,6 @@
 # Formal Verification Setup for LavinMQ
 
-This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lukas8219/crystal-verifier) (pinned at `29c1bef3ab5d8ce7641af31b1fe1ffe4bdec0b74`) into a real Crystal repository without modifying any file under `src/` or `spec/`, and without paid CI.
+This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lukas8219/crystal-verifier) (pinned at `22df36247ff44f7d9c4bc0b3f2bd71c1076992c6`) into a real Crystal repository without modifying any file under `src/` or `spec/`, and without paid CI.
 
 ## Layout
 
@@ -102,12 +102,15 @@ Build completed successfully.
 
 ## Precision Evolution
 
-| Step | `crystal-verifier` | Total | `MT001` | `MT002` | `MT007` | Delta vs Previous |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| P0 (baseline) | `29c1bef` | 264 | 69 | 157 | 38 | — |
-| P1 (`ImmutabilityAnalyzer`) | `2ede32e` | 225 | 34 | 153 | 38 | -39 (-35 `MT001`, -4 `MT002`, 0 `MT007`) |
-| P2 (`LockPropagation`) | `0fb16d5` | 219 | 33 | 151 | 35 | -6 (-1 `MT001`, -2 `MT002`, -3 `MT007`) |
-| P3 (`ConfinementAnalyzer`) | `104c33b` | 203 | 33 | 135 | 35 | -16 (0 `MT001`, -16 `MT002`, 0 `MT007`, 0 `MT008`) |
+| Step | `crystal-verifier` | Total | `MT001` | `MT002` | `MT007` | `MT008` | Delta vs Previous |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| P0 (baseline) | `29c1bef` | 264 | 69 | 157 | 38 | — | — |
+| P1 (`ImmutabilityAnalyzer`) | `2ede32e` | 225 | 34 | 153 | 38 | — | -39 (-35 `MT001`, -4 `MT002`, 0 `MT007`) |
+| P2 (`LockPropagation`) | `0fb16d5` | 219 | 33 | 151 | 35 | — | -6 (-1 `MT001`, -2 `MT002`, -3 `MT007`) |
+| P3 (`ConfinementAnalyzer`) | `104c33b` | 203 | 33 | 135 | 35 | 0 | -16 (0 `MT001`, -16 `MT002`, 0 `MT007`, 0 `MT008`) |
+| P4 (`MhpAnalyzer`) | `22df362` | 200 | 30 | 135 | 35 | 0 | -3 (-3 `MT001`, 0 `MT002`, 0 `MT007`, 0 `MT008`) |
+
+**Cumulative P0 -> P4:** `264 -> 200` (**-64 findings, -24.2%**; `MT001`: 69 -> 30, `MT002`: 157 -> 135, `MT007`: 38 -> 35, `MT008`: 0).
 
 ### P1: Write-Once-in-Initialize & Read-Only-After-Init (`2ede32e`)
 
@@ -144,3 +147,12 @@ crystal-verifier gen-confinement-overlay -m formal/verifier.toml \
 CRYSTAL_PATH="lib:$(crystal env CRYSTAL_PATH)" crystal eval -Dverify_confinement \
   'require "./spec/mqtt/outbound_packet_ids_spec"; require "./formal/confinement_overlay"; LavinMQ::MQTT::OutboundPacketIds.new.assert_confined!("smoke")'
 ```
+
+### P4: Per-Spawn MHP & Allocation-Site Escape Analysis (`22df362`)
+
+- Added `spawn { ... }` and `loop { ... }` block lowering in `CirDumper`, allocation-site local escape analysis, and per-`spawn` MHP analysis (`MhpAnalyzer`) pinned in `formal/lean/lakefile.toml` at `22df36247ff44f7d9c4bc0b3f2bd71c1076992c6`.
+- **3 `MT001_MULTIWORD_TEARING` eliminated** (33 -> 30):
+  - `LavinMQ::MQTT::PacketIdLog#@compacted_at` (`Time::Instant?`, only accessed inside `compact` under `@lock.synchronize` or `initialize`).
+  - `LavinMQ::Server#@stats_rates_collection_duration_seconds` (`Time::Span`) and `LavinMQ::Server#@stats_system_collection_duration_seconds` (`Time::Span`). **Caveat:** these two `Time::Span` fields are written inside `Time.measure do ... end` in `src/lavinmq/server.cr:223-228` and read in `prometheus.cr` via macro-generated getters; `CirDumper` does not yet lower arbitrary non-`synchronize`/`spawn`/`loop` `call.block` bodies.
+- **0 `MT002_COLLECTION_RACE`, `MT007_UNGUARDED_FIELD_ACCESS`, or `MT008_CONFINEMENT_BREACH` added** (3 removed, 0 added).
+- **4/4 drift slices unchanged** (`m1_core`, `prefetch`, `raft`, `storage`), and `./formal/verify.sh --force-lean` passes end-to-end (`lake build` + `lean4checker --fresh` + axiom whitelist + non-vacuity checks).

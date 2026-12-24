@@ -85,16 +85,6 @@
     {
       "code": "MT001_MULTIWORD_TEARING",
       "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Server#@stats_rates_collection_duration_seconds : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
-      "message": "unsynchronized shared mutable ivar LavinMQ::Server#@stats_system_collection_duration_seconds : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "",
       "message": "unsynchronized shared mutable ivar LavinMQ::VHost#@max_connections : (Int32 | Nil) (16 bytes > 8) may tear under -Dpreview_mt"
     },
     {
@@ -131,11 +121,6 @@
       "code": "MT001_MULTIWORD_TEARING",
       "file": "src/lavinmq/federation/upstream.cr",
       "message": "unsynchronized shared mutable ivar LavinMQ::Federation::Upstream#@reconnect_delay : Time::Span (16 bytes > 8) may tear under -Dpreview_mt"
-    },
-    {
-      "code": "MT001_MULTIWORD_TEARING",
-      "file": "src/lavinmq/mqtt/packet_id_log.cr",
-      "message": "unsynchronized shared mutable ivar LavinMQ::MQTT::PacketIdLog#@compacted_at : (Time::Instant | Nil) (24 bytes > 8) may tear under -Dpreview_mt"
     },
     {
       "code": "MT001_MULTIWORD_TEARING",
