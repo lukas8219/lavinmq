@@ -1,6 +1,6 @@
 # Formal Verification Setup for LavinMQ
 
-This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lukas8219/crystal-verifier) (pinned at `2e9a0e705746ccab042207a866837fd37fdf2ab3`) into a real Crystal repository without modifying any file under `src/` or `spec/`, and without paid CI.
+This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lukas8219/crystal-verifier) (pinned at `663a69be6a31775b24f0c5f4db7035d2c6cc8042`) into a real Crystal repository without modifying any file under `src/` or `spec/`, and without paid CI.
 
 ## Layout
 
@@ -15,7 +15,7 @@ This branch demonstrates how to plumb [`crystal-verifier`](https://github.com/lu
     - `pure_models` (`LavinMQ::SegmentPosition`, `LavinMQ::MQTT::OutboundPacketIds::State`)
     - `raft` (`LavinMQ::Clustering::Raft*`)
     - `storage` (`LavinMQ::MessageStore`, `MFile`, `LavinMQ::Clustering::Replication::Follower`)
-- `formal/mt_baseline.json` — line-number-resilient multiset baseline ratchet (283 entries across 493 types and 5,319 functions after P5a lowering and `@unack_lock` manifest fix).
+- `formal/mt_baseline.json` — line-number-resilient multiset baseline ratchet (214 entries across 493 types and 5,319 functions after P6 callee-locked yield propagation, Atomic COW snapshot immutability, and loop-return CFG).
 - `formal/drift.lock` — SHA-256 AST drift hashes per verified slice (computed in a single closed-world semantic pass).
 - `formal/lean/` — standalone Lean 4 project (`LavinMQFormal`) requiring `CrystalVerifier` via `subDir = "lean"`:
   - `LavinMQFormal/Extracted.lean` — auto-emitted from Crystal source via `crystal-verifier emit-lean --slice pure_models` (zero manual edits)
@@ -123,9 +123,11 @@ Build completed successfully.
 | P5a (General Block Lowering) | `b784394` | 291 | 9 | 32 | 187 | 1 | 62 | 0 | +91 (+9 `MT000`, +2 `MT001`, +52 `MT002`, +1 `MT006`, +27 `MT007`, 0 `MT008`) |
 | P5b (`emit-lean` Pure Emission) | `2e9a0e7` | 291 | 9 | 32 | 187 | 1 | 62 | 0 | 0 (2 auto-emitted types, 9 funcs, 4 new Lean theorems, 5/5 drift slices) |
 | Manifest fix (`@unack_lock`) | `2e9a0e7` | 283 | 9 | 32 | 187 | 1 | 54 | 0 | -8 (-8 `MT007` on `Channel#@unacked`) |
+| P6 (Yield Locks, Atomic COW, Loop-Return CFG) | `663a69b` | 214 | 2 | 22 | 156 | 1 | 33 | 0 | -69 (-7 `MT000`, -10 `MT001`, -31 `MT002`, -21 `MT007`) |
 
 **Cumulative P0 -> P4 (prior incomplete lowering):** `264 -> 200` (**-64 findings, -24.2%**).
 **Cumulative P0 -> P5b + `@unack_lock` fix:** `264 -> 283` (**+19 findings**; previously hidden block/rescue/expression-position code now audited accurately, with the `@unacked_lock` typo fixed).
+**Cumulative P0 -> P6:** `264 -> 214` (**-50 findings, -18.9%**; **-69 findings / -24.4% vs P5b+fix** despite full block/rescue/expression-position lowering).
 
 ### P1: Write-Once-in-Initialize & Read-Only-After-Init (`2ede32e`)
 
@@ -209,3 +211,13 @@ CRYSTAL_PATH="lib:$(crystal env CRYSTAL_PATH)" crystal eval -Dverify_confinement
   - **2 real unguarded reads**: `Channel#unacked` getter and `Channel#next_delivery_tag` (`channel.cr:901`, reading `@unacked.size` right after `@unack_lock.synchronize` exits on line 898).
 - `./formal/verify.sh` PASS: baseline ratchet clean (`unchanged=283, resolved=0, filtered=0`), 5/5 drift slices clean (`m1_core`, `prefetch`, `pure_models`, `raft`, `storage`).
 
+### P6: Callee-Locked `yield` Propagation, `Atomic(T)` COW Snapshots & Loop-Return CFG (`663a69b`)
+
+- Pinned `formal/lean/lakefile.toml` to [`crystal-verifier`](https://github.com/lukas8219/crystal-verifier) @ `663a69be6a31775b24f0c5f4db7035d2c6cc8042` (`lake update CrystalVerifier`).
+- **Sweep delta: `283 -> 214` (-69 findings, -24.4%; 0 added):**
+  - **`MT000_CHANNEL_ALIAS_AFTER_SEND` (-7, 9 -> 2):** eliminated all 7 findings in `src/lavinmq/client_listeners.cr` (3 `client`, 4 `l` captured in `spawn` inside a returning branch). Only 2 remain in `src/lavinmq/clustering/etcd_runner.cr`.
+  - **`MT001_MULTIWORD_TEARING` (-10, 32 -> 22):** promoted all 10 `LavinMQ::AMQP::Queue::Settings` fields (`@consumer_timeout`, `@delayed_retry_max`, `@delayed_retry_min`, `@delayed_retry_multiplier`, `@delivery_limit`, `@expires`, `@max_age`, `@max_length`, `@max_length_bytes`, `@message_ttl`) via sound `Atomic(T)` copy-on-write snapshot immutability.
+  - **`MT002_COLLECTION_RACE` (-31, 187 -> 156):** eliminated inside callee-locked `yield` blocks across `src/lavinmq/federation/upstream_store.cr` (-13), `src/lavinmq/definitions_store.cr` (-11), `src/lavinmq/amqp/queue/queue.cr` (-4), and `src/lavinmq/mqtt/packet_id_log.cr` (-3).
+  - **`MT007_UNGUARDED_FIELD_ACCESS` (-21, 54 -> 33):** eliminated all 17 `LavinMQ::AMQP::Channel#@unacked` callee-locked `yield` FPs (`basic_recover`, `delete_multiple_unacked`, `delete_unacked`, `process_tx_acks`, `restore_unacked` under `notify_has_capacity`) and 4 `LavinMQ::AMQP::Queue#@msg_store` hits in `purge` under `shift_with_lease?(@msg_store_lock)`.
+  - **`MT006_LOCK_ORDER_CYCLE` (1 -> 1)**, **`MT008_CONFINEMENT_BREACH` (0 -> 0)**.
+- `./formal/verify.sh --force-lean` PASS: baseline ratchet clean (`unchanged=214, resolved=0, filtered=0`), 5/5 drift slices clean (`m1_core`, `prefetch`, `pure_models`, `raft`, `storage`), `lake build` PASS, `audit_axioms.sh` PASS across 2 module(s) (`LavinMQFormal`, `LavinMQFormal.Extracted`).
