@@ -106,6 +106,7 @@ Build completed successfully.
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | P0 (baseline) | `29c1bef` | 264 | 69 | 157 | 38 | — |
 | P1 (`ImmutabilityAnalyzer`) | `2ede32e` | 225 | 34 | 153 | 38 | -39 (-35 `MT001`, -4 `MT002`, 0 `MT007`) |
+| P2 (`LockPropagation`) | `0fb16d5` | 219 | 33 | 151 | 35 | -6 (-1 `MT001`, -2 `MT002`, -3 `MT007`) |
 
 ### P1: Write-Once-in-Initialize & Read-Only-After-Init (`2ede32e`)
 
@@ -113,3 +114,11 @@ Build completed successfully.
 - **4 `MT002_COLLECTION_RACE` eliminated** (157 -> 153): `LavinMQ::MQTT::PacketIdLog#@publish_sent` (`each`, `size`) and `@awaiting_pubrel` (`each`, `size`). **Caveat:** `PacketIdLog` actually mutates those collections inside `yield` blocks passed to `append(...) { ... }`, which is synchronized under `@lock.synchronize` in source, but `CirDumper` does not yet lower non-`synchronize` `call.block` bodies into CIR.
 - **0 `MT007_UNGUARDED_FIELD_ACCESS` changed** (38 -> 38).
 - **0 new findings introduced** (39 removed, 0 added).
+
+### P2: Interprocedural Caller Lock-Set Propagation (`0fb16d5`)
+
+- **1 `MT001_MULTIWORD_TEARING` eliminated** (34 -> 33): `LavinMQ::MQTT::Session#@last_get_time`.
+- **2 `MT002_COLLECTION_RACE` eliminated** (153 -> 151): `LavinMQ::DefinitionsStore#@queues` (`Hash#[]=`) and `@sessions` (`Hash#[]=`).
+- **3 `MT007_UNGUARDED_FIELD_ACCESS` eliminated** (38 -> 35): private queue helpers called exclusively under `@msg_store_lock` — `LavinMQ::AMQP::Queue#drop_redelivered` (`queue.cr:1260`) and `LavinMQ::AMQP::Queue#reject_on_overflow?` (`queue.cr:1181`, `queue.cr:1188`).
+- **Diagnostic refinement**: `LavinMQ::AMQP::Channel#has_capacity?` (`channel.cr:927`) updated from `(held: none)` to `(held: @unack_lock)`, exposing a manifest mismatch against `formal/verifier.toml`'s `@unacked_lock` requirement.
+- **0 genuinely new findings** (6 net removed; 35 `MT007` remain in methods without a single dominating caller lock).
