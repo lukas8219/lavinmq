@@ -502,6 +502,15 @@ describe LavinMQ::Config do
       end
     end
 
+    it "raises Config::Error instead of OverflowError when heartbeat_interval * 2 overflows Int32" do
+      config = LavinMQ::Config.new(IO::Memory.new)
+      expect_raises(LavinMQ::Config::Error, /heartbeat_interval/) do
+        config.parse(["--clustering", "--clustering-backend=builtin", "--clustering-advertised-uri=tcp://a:5679",
+                      "--clustering-password=secret", "--clustering-heartbeat-interval=1500000000",
+                      "--clustering-election-timeout=2000000000"])
+      end
+    end
+
     it "rejects malformed cluster ports and unbracketed IPv6 addresses" do
       {"node1:", "node1:abc", "node1:65536", "[::1]:", "::1", "fe80::1:5679"}.each do |address|
         LavinMQ::Config.cluster_address_error(address).should_not be_nil

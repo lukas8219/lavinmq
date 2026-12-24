@@ -11,6 +11,7 @@ module LavinMQ
       rescue ex : JSON::Error | ArgumentError | TypeCastError
         error = Log.level == ::Log::Severity::Debug ? ex.inspect_with_backtrace : "\"#{ex.message}\""
         Log.error { "method=#{context.request.method} path=#{context.request.path} status=400 error=#{error}" }
+        return if context.response.wrote_headers?
         context.response.status_code = 400
         message = ex.message.to_s.split(", at /").first || "Unknown error"
         {error: "bad_request", reason: "#{message}"}.to_json(context.response.output)
@@ -20,14 +21,17 @@ module LavinMQ
         Log.info { "method=#{context.request.method} path=#{context.request.path} error=\"#{ex.inspect}\"" }
       rescue ex : LavinMQ::Exchange::AccessRefused
         Log.error { "method=#{context.request.method} path=#{context.request.path} status=403 error=#{ex.inspect_with_backtrace}" }
+        return if context.response.wrote_headers?
         context.response.status_code = 403
         {error: "access_refused", reason: "Access Refused"}.to_json(context.response.output)
       rescue ex : LavinMQ::Error::PreconditionFailed
         Log.error { "method=#{context.request.method} path=#{context.request.path} status=400 error=\"#{ex.message}\"" }
+        return if context.response.wrote_headers?
         context.response.status_code = 400
         {error: "bad_request", reason: ex.message.to_s}.to_json(context.response.output)
       rescue ex : Exception
         Log.error { "method=#{context.request.method} path=#{context.request.path} status=500 error=#{ex.inspect_with_backtrace}" }
+        return if context.response.wrote_headers?
         context.response.status_code = 500
         {error: "internal_server_error", reason: "Internal Server Error"}.to_json(context.response.output)
       end

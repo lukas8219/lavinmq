@@ -174,5 +174,18 @@ describe LavinMQ::HTTP::ConnectionsController do
         end
       end
     end
+
+    it "refuses to close another user's connections for a management user" do
+      with_http_server do |http, s|
+        s.users.create("bob", "pw", [LavinMQ::Tag::Management])
+        s.users.add_permission("bob", "/", /.*/, /.*/, /.*/)
+        hdrs = HTTP::Headers{"Authorization" => "Basic #{Base64.strict_encode("bob:pw")}"}
+        with_channel(s) do
+          response = http.delete("/api/connections/username/guest", headers: hdrs)
+          response.status_code.should eq 403
+          s.connections.size.should eq 1
+        end
+      end
+    end
   end
 end

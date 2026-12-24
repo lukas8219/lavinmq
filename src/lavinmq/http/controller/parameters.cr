@@ -173,14 +173,14 @@ module LavinMQ
             body = parse_body(context)
             pattern = body["pattern"]?.try &.as_s?
             definition = body["definition"]?.try &.as_h
-            priority = body["priority"]?.try &.as_i? || 0
+            priority = policy_priority(context, body)
             apply_to = body["apply-to"]?.try &.as_s? || "all"
             unless pattern && definition
               bad_request(context, "Fields 'pattern' and 'definition' are required")
             end
             validate_policy_definition(context, definition)
             is_update = vhost.policies[name]?
-            vhost.add_policy(name, pattern, apply_to, definition, priority.to_i8)
+            vhost.add_policy(name, pattern, apply_to, definition, priority)
             context.response.status_code = is_update ? 204 : 201
           end
         end
@@ -211,7 +211,7 @@ module LavinMQ
 
         get "/api/operator-policies/:vhost/:name" do |context, params|
           with_vhost(context, params) do |vhost|
-            refuse_unless_policymaker(context, user(context))
+            refuse_unless_policymaker(context, user(context), vhost)
             name = params["name"]
             operator_policy(context, name, vhost).to_json(context.response.output)
           end
@@ -224,7 +224,7 @@ module LavinMQ
             body = parse_body(context)
             pattern = body["pattern"]?.try &.as_s?
             definition = body["definition"]?.try &.as_h
-            priority = body["priority"]?.try &.as_i? || 0
+            priority = policy_priority(context, body)
             apply_to = body["apply-to"]?.try &.as_s? || "all"
             unless pattern && definition
               bad_request(context, "Fields 'pattern' and 'definition' are required")
@@ -234,7 +234,7 @@ module LavinMQ
             end
             validate_policy_definition(context, definition)
             is_update = vhost.operator_policies[name]?
-            vhost.add_operator_policy(name, pattern, apply_to, definition, priority.to_i8)
+            vhost.add_operator_policy(name, pattern, apply_to, definition, priority)
             context.response.status_code = is_update ? 204 : 201
           end
         end
@@ -256,6 +256,16 @@ module LavinMQ
 
       private def param(context, parameters, id)
         parameters[id]? || not_found(context)
+      end
+
+      private def policy_priority(context, body : JSON::Any) : Int8
+        raw = body["priority"]?
+        return 0_i8 if raw.nil? || raw.raw.nil?
+        value = raw.as_i64?
+        unless value && Int8::MIN <= value <= Int8::MAX
+          bad_request(context, "Field 'priority' must be an integer between #{Int8::MIN} and #{Int8::MAX}")
+        end
+        value.to_i8
       end
 
       private def validate_policy_definition(context, definition)

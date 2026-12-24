@@ -318,6 +318,13 @@ describe LavinMQ::HTTP::Server do
         s.vhosts["/"].max_queues.should be_nil
       end
     end
+
+    it "returns 400 for a value overflowing Int32" do
+      with_http_server do |http, _|
+        response = http.put("/api/vhost-limits/%2f/max-connections", body: %({"value": 3000000000}))
+        response.status_code.should eq 400
+      end
+    end
   end
 
   describe "DELETE /api/vhost-limits/vhost/type" do

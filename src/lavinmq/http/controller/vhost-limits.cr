@@ -24,7 +24,8 @@ module LavinMQ
           with_vhost(context, params) do |vhost|
             if body = context.request.body
               json = JSON.parse(body)
-              if value = json["value"]?.try &.as_i?
+              if (raw_value = json["value"]?.try(&.as_i64?)) && Int32::MIN <= raw_value <= Int32::MAX
+                value = raw_value.to_i32
                 case params["type"]
                 when "max-connections"
                   vhost.max_connections = value

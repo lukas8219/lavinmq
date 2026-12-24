@@ -94,10 +94,29 @@ module LavinMQ
         io << "{"
         labels.each do |k, v|
           io << ", " unless first
-          io << k << "=\"" << v << "\""
+          io << k << "=\""
+          write_escaped_label_value(io, v)
+          io << "\""
           first = false
         end
         io << "}"
+      end
+
+      private def write_escaped_label_value(io, value : String) : Nil
+        bytes = value.to_slice
+        start = 0
+        bytes.each_with_index do |b, i|
+          escaped = case b
+                    when '\\'.ord.to_u8 then "\\\\"
+                    when '"'.ord.to_u8  then "\\\""
+                    when '\n'.ord.to_u8 then "\\n"
+                    else                     next
+                    end
+          io.write(bytes[start, i - start]) if i > start
+          io << escaped
+          start = i + 1
+        end
+        io.write(bytes[start, bytes.size - start]) if start < bytes.size
       end
 
       def write(m : Metric)
@@ -276,6 +295,9 @@ module LavinMQ
         prefix = context.request.query_params["prefix"]? || "lavinmq"
         if prefix.bytesize > 20
           halt(context, 400, {error: "bad_request", reason: "Prefix too long (max 20 characters)"})
+        end
+        unless prefix.matches?(/\A[a-zA-Z_][a-zA-Z0-9_]*\z/)
+          halt(context, 400, {error: "bad_request", reason: "Invalid prefix (must match [a-zA-Z_][a-zA-Z0-9_]*)"})
         end
         prefix
       end

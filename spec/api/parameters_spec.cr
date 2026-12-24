@@ -807,5 +807,17 @@ describe LavinMQ::HTTP::ParametersController do
         body["reason"].as_s.should match(/should be of type Int/)
       end
     end
+
+    it "returns 400 for out-of-range priority on policies and operator-policies" do
+      with_http_server do |http, _|
+        ["/api/policies/%2f/p1", "/api/operator-policies/%2f/op1"].each do |path|
+          ["-129", "128", "999", "3000000000"].each do |prio|
+            body = %({"apply-to": "queues", "priority": #{prio}, "definition": {"max-length": 10}, "pattern": ".*"})
+            response = http.put(path, body: body)
+            response.status_code.should eq 400
+          end
+        end
+      end
+    end
   end
 end

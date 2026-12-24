@@ -10,28 +10,29 @@ module LavinMQ
       private def register_routes
         get "/api/livelog" do |context, _params|
           refuse_unless_administrator(context, user(context))
-          channel = LogBackend.add_channel
           context.response.content_type = "text/event-stream"
           context.response.headers["X-Accel-Buffering"] = "no"
           context.response.upgrade do |io|
-            if last_event_id = context.request.headers["Last-Event-Id"]?
-              last_ts = last_event_id.to_i64
-              LogBackend.entries.each do |entry|
-                next if entry.timestamp.to_unix_ms <= last_ts
-                print_entry(entry, io)
+            channel = LogBackend.add_channel
+            begin
+              if last_ts = context.request.headers["Last-Event-Id"]?.try(&.to_i64?)
+                LogBackend.entries.each do |entry|
+                  next if entry.timestamp.to_unix_ms <= last_ts
+                  print_entry(entry, io)
+                end
+              else
+                LogBackend.entries.each do |entry|
+                  print_entry(entry, io)
+                end
               end
-            else
-              LogBackend.entries.each do |entry|
-                print_entry(entry, io)
-              end
-            end
-            io.flush
-            while entry = channel.receive
-              print_entry(entry, io)
               io.flush
+              while entry = channel.receive
+                print_entry(entry, io)
+                io.flush
+              end
+            ensure
+              LogBackend.remove_channel(channel)
             end
-          ensure
-            LogBackend.remove_channel(channel)
           end
           context
         end

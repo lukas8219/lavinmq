@@ -85,5 +85,29 @@ describe LavinMQ::HTTP::Controller do
         body["items"].as_a.first.as_h.keys.should eq ["n"]
       end
     end
+
+    it "rejects page_size <= 0 and page <= 0" do
+      with_amqp_server do |s|
+        controller = PageSpecController.new(s)
+        ["page=1&page_size=0", "page=1&page_size=-5", "page=0&page_size=10", "page=-1&page_size=10"].each do |query|
+          io = IO::Memory.new
+          request = ::HTTP::Request.new("GET", "/api/page-spec?#{query}")
+          context = ::HTTP::Server::Context.new(request, ::HTTP::Server::Response.new(io))
+          expect_raises(LavinMQ::HTTP::Controller::HaltRequest) { controller.call(context) }
+          context.response.status_code.should eq 400
+        end
+      end
+    end
+
+    it "handles Int32::MAX page without overflowing" do
+      with_amqp_server do |s|
+        PageSpecController.items = items
+        body = page_spec_get(PageSpecController.new(s), "page=#{Int32::MAX}&page_size=100")
+        body["items"].as_a.should be_empty
+        body["item_count"].should eq 0
+        body["filtered_count"].should eq 10
+        body["page"].should eq Int32::MAX
+      end
+    end
   end
 end

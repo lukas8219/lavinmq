@@ -1585,4 +1585,18 @@ describe LavinMQ::HTTP::Server do
       response.status_code.should eq 200
     end
   end
+
+  it "returns 400 on /api/definitions/upload without Content-Type or with invalid multipart" do
+    with_http_server do |http, _|
+      response = http.post("/api/definitions/upload", body: "not multipart")
+      response.status_code.should eq 400
+
+      headers = {"Content-Type" => "multipart/form-data"}
+      response = http.post("/api/definitions/upload", headers: headers, body: "not multipart")
+      response.status_code.should eq 400
+
+      response = http.post("/api/definitions/%2f/upload", headers: headers, body: "not multipart")
+      response.status_code.should eq 400
+    end
+  end
 end

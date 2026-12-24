@@ -17,4 +17,13 @@ describe LavinMQ::HTTP::StaticController do
       response.headers["Content-Type"].should contain("image/png")
     end
   end
+
+  it "rejects path traversal attempts" do
+    with_http_server do |http, _|
+      ["/../README.md", "/%2e%2e/README.md", "/../../../../etc/passwd"].each do |path|
+        response = ::HTTP::Client.get "http://#{http.addr}#{path}"
+        response.status_code.should_not eq 200
+      end
+    end
+  end
 end

@@ -162,7 +162,7 @@ module LavinMQ
       unless @clustering_election_timeout.positive? && @clustering_heartbeat_interval.positive?
         raise Error.new("clustering election_timeout and heartbeat_interval must be positive")
       end
-      if @clustering_heartbeat_interval * 2 > @clustering_election_timeout
+      if @clustering_heartbeat_interval.to_i64 * 2 > @clustering_election_timeout
         raise Error.new("clustering heartbeat_interval must be at most half the election_timeout")
       end
       warn_about_election_timeout

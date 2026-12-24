@@ -816,6 +816,20 @@ describe LavinMQ::HTTP::QueuesController do
       end
     end
 
+    it "refuses a negative count or truncate" do
+      with_http_server do |http, s|
+        with_channel(s) do |ch|
+          q = ch.queue("q_neg")
+          q.publish_confirm "hello"
+          ["count", "truncate"].each do |field|
+            body = %({"#{field}": -1, "ackmode": "reject_requeue_true"})
+            response = http.post("/api/queues/%2f/q_neg/get", body: body)
+            response.status_code.should eq 400
+          end
+        end
+      end
+    end
+
     it "should get plain text messages" do
       with_http_server do |http, s|
         with_channel(s) do |ch|
@@ -1132,6 +1146,17 @@ describe LavinMQ::HTTP::QueuesController do
             response = http.post("/api/queues/%2f/read-stream/stream", body: body)
             response.status_code.should eq 400
           end
+        end
+      end
+    end
+
+    it "refuses a negative truncate" do
+      with_http_server do |http, s|
+        with_channel(s) do |ch|
+          q = ch.queue("read-stream-neg", args: AMQP::Client::Arguments.new({"x-queue-type": "stream"}))
+          q.publish_confirm "hello"
+          response = http.post("/api/queues/%2f/read-stream-neg/stream", body: %({"truncate": -1}))
+          response.status_code.should eq 400
         end
       end
     end

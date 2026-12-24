@@ -59,7 +59,12 @@ module LavinMQ
         end
 
         delete "/api/connections/username/:username" do |context, params|
-          connections = get_connections_by_username(context, params["username"])
+          user = user(context)
+          username = params["username"]
+          unless user.name == username || user.tags.any? { |t| t.administrator? || t.monitoring? }
+            access_refused(context)
+          end
+          connections = get_connections_by_username(context, username)
           reason = context.request.headers["X-Reason"]? || "Closed via management plugin"
           connections.each do |c|
             close_connection(c, reason)

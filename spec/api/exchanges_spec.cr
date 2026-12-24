@@ -513,4 +513,30 @@ describe LavinMQ::HTTP::ExchangesController do
       end
     end
   end
+
+  describe "POST /api/exchanges/vhost/name/publish validation" do
+    it "returns 400 for invalid base64 payload" do
+      with_http_server do |http, _|
+        body = {properties: {} of String => String, routing_key: "rk", payload: "!!!not-base64!!!", payload_encoding: "base64"}.to_json
+        response = http.post("/api/exchanges/%2f/amq.direct/publish", body: body)
+        response.status_code.should eq 400
+      end
+    end
+
+    it "returns 400 when properties is not a JSON object" do
+      with_http_server do |http, _|
+        body = {properties: "invalid", routing_key: "rk", payload: "hi", payload_encoding: "string"}.to_json
+        response = http.post("/api/exchanges/%2f/amq.direct/publish", body: body)
+        response.status_code.should eq 400
+      end
+    end
+
+    it "accepts expiration larger than Int32::MAX" do
+      with_http_server do |http, _|
+        body = %({"properties": {"expiration": 3000000000}, "routing_key": "rk", "payload": "hi", "payload_encoding": "string"})
+        response = http.post("/api/exchanges/%2f/amq.direct/publish", body: body)
+        response.status_code.should eq 200
+      end
+    end
+  end
 end

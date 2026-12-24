@@ -162,6 +162,28 @@ describe LavinMQ::HTTP::ChannelsController do
         end
       end
     end
+
+    it "should refuse to update another user's channel prefetch" do
+      with_http_server do |http, s|
+        s.users.create("bob", "pw", [LavinMQ::Tag::Management])
+        s.users.add_permission("bob", "/", /.*/, /.*/, /.*/)
+        with_channel(s) do |ch|
+          ch.prefetch(5)
+          hdrs = ::HTTP::Headers{"Authorization" => "Basic #{Base64.strict_encode("bob:pw")}"}
+          response = http.put("/api/channels/#{channel_name(http)}", headers: hdrs, body: %({"prefetch": 10}))
+          response.status_code.should eq 403
+        end
+      end
+    end
+
+    it "should return 400 for prefetch overflowing Int32" do
+      with_http_server do |http, s|
+        with_channel(s) do
+          response = http.put("/api/channels/#{channel_name(http)}", body: %({"prefetch": 3000000000}))
+          response.status_code.should eq 400
+        end
+      end
+    end
   end
 
   describe "DELETE /api/channels/:channel" do

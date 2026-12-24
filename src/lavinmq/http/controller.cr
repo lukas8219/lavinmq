@@ -36,15 +36,16 @@ module LavinMQ
         columns = params["columns"]?.try(&.split(','))
         JSON.build(context.response.output) do |json|
           if page = params["page"]?.try(&.to_i)
+            bad_request(context, "page must be positive") unless page > 0
             json.object do
               item_count, filtered_count = json.field("items") do
-                start = (page - 1) * page_size
+                start = (page.to_i64 - 1) * page_size.to_i64
                 array_iterator_to_json(json, items, columns, start, page_size)
               end
               json.field("filtered_count", filtered_count)
               json.field("item_count", item_count)
               json.field("page", page)
-              json.field("page_count", ((filtered_count + page_size - 1) / page_size).to_i)
+              json.field("page_count", (filtered_count.to_i64 + page_size - 1) // page_size)
               json.field("page_size", page_size)
               json.field("total_count", total_count)
             end
@@ -145,6 +146,9 @@ module LavinMQ
 
       private def extract_page_size(context) : Int32
         page_size = context.request.query_params["page_size"]?.try(&.to_i) || 100
+        if page_size <= 0
+          bad_request(context, "page_size must be positive")
+        end
         if page_size > MAX_PAGE_SIZE
           halt(context, 413, {error: "payload_too_large", reason: "Max allowed page_size #{MAX_PAGE_SIZE}"})
         end
@@ -169,7 +173,7 @@ module LavinMQ
       end
 
       private def redirect_back(context)
-        context.response.headers["Location"] = context.request.headers["Referer"]
+        context.response.headers["Location"] = context.request.headers["Referer"]? || "/"
         halt(context, 302)
       end
 

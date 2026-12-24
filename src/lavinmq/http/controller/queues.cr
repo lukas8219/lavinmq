@@ -193,15 +193,18 @@ module LavinMQ
             end
             body = parse_body(context)
             get_count = int32_field?(context, body, "count") || 1
+            bad_request(context, "count must not be negative") if get_count < 0
             ack_mode = (body["ack_mode"]? || body["ackmode"]?).try(&.as_s) || "get"
             encoding = body["encoding"]?.try(&.as_s) || "auto"
             truncate = int32_field?(context, body, "truncate")
+            bad_request(context, "truncate must not be negative") if truncate && truncate < 0
             requeue = body["requeue"]?.try(&.as_bool) || ack_mode == "reject_requeue_true"
             ack = ack_mode == "get"
             bad_request(context, "Cannot requeue message on get") if ack && requeue
             JSON.build(context.response.output) do |j|
               j.array do
-                sps = Array(SegmentPosition).new(get_count)
+                initial_cap = Math.min(get_count.to_u64, Math.min(q.message_count.to_u64, 10_000_u64)).to_i
+                sps = Array(SegmentPosition).new(initial_cap)
                 get_count.times do
                   q.basic_get(false, true) do |env|
                     sps << env.segment_position
@@ -268,6 +271,7 @@ module LavinMQ
             offset = LavinMQ::AMQP::StreamOffset.parse(body["offset"]?.try(&.raw))
             encoding = body["encoding"]?.try(&.as_s) || "auto"
             truncate = int32_field?(context, body, "truncate")
+            bad_request(context, "truncate must not be negative") if truncate && truncate < 0
             JSON.build(context.response.output) do |j|
               j.array do
                 q.each_from(offset, count) do |env|

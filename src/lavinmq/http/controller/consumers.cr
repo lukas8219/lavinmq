@@ -26,13 +26,14 @@ module LavinMQ
             refuse_unless_management(context, user, vhost)
             consumer_tag = params["consumer_tag"]
             conn_id = params["connection"]
-            ch_id = params["channel"].to_i
+            ch_id = params["channel"].to_u16? || bad_request(context, "Invalid channel number")
             connection = connections(user).find { |conn| conn.vhost == vhost && conn.name == conn_id }
             unless connection
               context.response.status_code = 404
               break
             end
-            channel = connection.channel?(ch_id.to_u16)
+            access_refused(context) unless can_access_connection?(connection, user)
+            channel = connection.channel?(ch_id)
             unless channel
               context.response.status_code = 404
               break

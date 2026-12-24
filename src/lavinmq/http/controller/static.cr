@@ -103,10 +103,16 @@ module LavinMQ
         end
       {% else %}
         private def serve(context, file_path)
+          return nil if file_path.includes?('\0')
           Log.debug { "Serve #{file_path} from static?" }
-          full_path = File.join(PUBLIC_DIR, file_path)
+          public_dir = File.expand_path(PUBLIC_DIR)
+          full_path = File.expand_path(File.join(public_dir, file_path))
+          return nil unless full_path.starts_with?(public_dir + File::SEPARATOR)
           raise File::NotFoundError.new("file isn't a file", file: full_path) unless File.file?(full_path)
-          File.open(full_path) do |file|
+          real_public = File.realpath(public_dir)
+          real_path = File.realpath(full_path)
+          return nil unless real_path.starts_with?(real_public + File::SEPARATOR)
+          File.open(real_path) do |file|
             Log.debug { "Serving static #{file_path}" }
             file.read_buffering = false
             etag = %(W/"#{Digest::MD5.hexdigest(file)}")

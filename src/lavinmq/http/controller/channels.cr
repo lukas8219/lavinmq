@@ -37,8 +37,9 @@ module LavinMQ
 
         put "/api/channels/:name" do |context, params|
           with_channel(context, params) do |channel|
+            access_refused(context) unless can_access_connection?(channel.client, user(context))
             body = parse_body(context)
-            if prefetch = body["prefetch"]?.try(&.as_i?)
+            if prefetch = body["prefetch"]?.try(&.as_i64?)
               unless 0 <= prefetch <= UInt16::MAX
                 bad_request(context, "prefetch must be between 0 and #{UInt16::MAX}")
               end

@@ -878,5 +878,23 @@ module PrometheusMqttSpecs
         end
       end
     end
+
+    it "escapes backslashes, quotes, and newlines in label values" do
+      with_metrics_server do |http, s|
+        vhost = s.vhosts["/"]
+        vhost.declare_queue("q\"name\\with\nnewline", false, false)
+        body = http.get("/metrics/detailed?family=queue_coarse_metrics").body
+        body.should contain(%(queue="q\\"name\\\\with\\nnewline"))
+      end
+    end
+
+    it "rejects invalid metric prefix characters" do
+      with_metrics_server do |http, _|
+        ["bad-prefix", "a\nb", "1abc", "a b"].each do |bad|
+          response = http.get("/metrics?prefix=#{URI.encode_www_form(bad)}")
+          response.status_code.should eq 400
+        end
+      end
+    end
   end
 end

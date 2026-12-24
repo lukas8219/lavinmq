@@ -127,8 +127,11 @@ module LavinMQ
             unless properties && routing_key && payload && payload_encoding
               bad_request(context, "Fields 'properties', 'routing_key', 'payload' and 'payload_encoding' are required")
             end
+            unless properties.as_h?
+              bad_request(context, "Field 'properties' must be a JSON object")
+            end
             if exp = properties["expiration"]?
-              if exp = (exp.as_i? || exp.as_s?.try(&.to_i?))
+              if exp = (exp.as_i64? || exp.as_s?.try(&.to_i64?))
                 if exp.negative?
                   bad_request(context, "Negative expiration not allowed")
                 end
@@ -140,7 +143,11 @@ module LavinMQ
             when "string"
               content = payload
             when "base64"
-              content = Base64.decode(payload)
+              content = begin
+                Base64.decode(payload)
+              rescue Base64::Error
+                bad_request(context, "Invalid base64 payload")
+              end
             else
               bad_request(context, "Unknown payload_encoding #{payload_encoding}")
             end

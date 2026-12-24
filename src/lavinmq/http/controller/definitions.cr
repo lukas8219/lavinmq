@@ -21,7 +21,7 @@ module LavinMQ
 
         post "/api/definitions/upload" do |context, _params|
           refuse_unless_administrator(context, user(context))
-          if context.request.headers["Content-Type"] == "application/json"
+          if context.request.headers["Content-Type"]? == "application/json"
             body = parse_body(context)
             GlobalDefinitions.new(@server).import(body)
           else
@@ -34,6 +34,8 @@ module LavinMQ
           end
           redirect_back(context) if context.request.headers["Referer"]?
           context
+        rescue ex : ::HTTP::FormData::Error
+          bad_request(context, ex.message || "Invalid multipart form data")
         end
 
         get "/api/definitions/:vhost" do |context, params|
@@ -60,6 +62,8 @@ module LavinMQ
                 VHostDefinitions.new(@server, vhost).import(body)
               end
             end
+          rescue ex : ::HTTP::FormData::Error
+            bad_request(context, ex.message || "Invalid multipart form data")
           end
         end
       end
