@@ -184,16 +184,6 @@
     },
     {
       "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/amqp/argument/dead_lettering.cr",
-      "message": "unsynchronized Deque#empty? on shared LavinMQ::AMQP::Argument::DeadLettering::Tasks#@pending_tasks without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/amqp/argument/dead_lettering.cr",
-      "message": "unsynchronized Deque#shift? on shared LavinMQ::AMQP::Argument::DeadLettering::Tasks#@pending_tasks without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
       "file": "src/lavinmq/amqp/client.cr",
       "message": "unsynchronized Hash#[]= on shared LavinMQ::AMQP::Client#@channels without a lock (data race under -Dpreview_mt)"
     },
@@ -641,76 +631,6 @@
       "code": "MT002_COLLECTION_RACE",
       "file": "src/lavinmq/federation/upstream_store.cr",
       "message": "unsynchronized Hash#select on shared LavinMQ::Federation::UpstreamStore#@upstream_set_configs without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#[] on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#[] on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#[]= on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#[]= on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#[]? on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#[]? on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#[]? on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#clear on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#delete on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#each on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#reject! on shared LavinMQ::MQTT::OutboundPacketIds#@entries without a lock (data race under -Dpreview_mt)"
-    },
-    {
-      "code": "MT002_COLLECTION_RACE",
-      "file": "src/lavinmq/mqtt/outbound_packet_ids.cr",
-      "message": "unsynchronized Hash#size on shared LavinMQ::MQTT::OutboundPacketIds#@resend without a lock (data race under -Dpreview_mt)"
     },
     {
       "code": "MT002_COLLECTION_RACE",

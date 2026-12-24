@@ -107,6 +107,7 @@ Build completed successfully.
 | P0 (baseline) | `29c1bef` | 264 | 69 | 157 | 38 | — |
 | P1 (`ImmutabilityAnalyzer`) | `2ede32e` | 225 | 34 | 153 | 38 | -39 (-35 `MT001`, -4 `MT002`, 0 `MT007`) |
 | P2 (`LockPropagation`) | `0fb16d5` | 219 | 33 | 151 | 35 | -6 (-1 `MT001`, -2 `MT002`, -3 `MT007`) |
+| P3 (`ConfinementAnalyzer`) | `104c33b` | 203 | 33 | 135 | 35 | -16 (0 `MT001`, -16 `MT002`, 0 `MT007`, 0 `MT008`) |
 
 ### P1: Write-Once-in-Initialize & Read-Only-After-Init (`2ede32e`)
 
@@ -120,5 +121,26 @@ Build completed successfully.
 - **1 `MT001_MULTIWORD_TEARING` eliminated** (34 -> 33): `LavinMQ::MQTT::Session#@last_get_time`.
 - **2 `MT002_COLLECTION_RACE` eliminated** (153 -> 151): `LavinMQ::DefinitionsStore#@queues` (`Hash#[]=`) and `@sessions` (`Hash#[]=`).
 - **3 `MT007_UNGUARDED_FIELD_ACCESS` eliminated** (38 -> 35): private queue helpers called exclusively under `@msg_store_lock` — `LavinMQ::AMQP::Queue#drop_redelivered` (`queue.cr:1260`) and `LavinMQ::AMQP::Queue#reject_on_overflow?` (`queue.cr:1181`, `queue.cr:1188`).
-- **Diagnostic refinement**: `LavinMQ::AMQP::Channel#has_capacity?` (`channel.cr:927`) updated from `(held: none)` to `(held: @unack_lock)`, exposing a manifest mismatch against `formal/verifier.toml`'s `@unacked_lock` requirement.
+- **Diagnostic refinement**: `LavinMQ::AMQP::Channel#has_capacity?` (`channel.cr:927`) updated from `(held: none)` to `(held: @unack_lock)`, exposing a manifest mismatch against `formal/verifier.toml`'s `@unacked_lock` (confirmed: `src/lavinmq/amqp/channel.cr:76` declares `@unack_lock = Mutex.new(:checked)`; kept unchanged here for apples-to-apples P-level deltas).
 - **0 genuinely new findings** (6 net removed; 35 `MT007` remain in methods without a single dominating caller lock).
+
+### P3: `[confined]` Boundary Enforcement & `-Dverify_confinement` Overlay (`104c33b`)
+
+- Added `[confined]` policies in `formal/verifier.toml` for:
+  - `LavinMQ::MQTT::OutboundPacketIds` (`caller:LavinMQ::MQTT::Session`)
+  - `LavinMQ::AMQP::Argument::DeadLettering::Tasks` (`caller:LavinMQ::AMQP::Queue`, `enqueue`, `dequeue?`, `empty?`)
+- **16 `MT002_COLLECTION_RACE` eliminated** (151 -> 135): 14 on `LavinMQ::MQTT::OutboundPacketIds` (`@entries`, `@resend`) and 2 on `LavinMQ::AMQP::Argument::DeadLettering::Tasks` (`@pending_tasks`).
+- **0 `MT008_CONFINEMENT_BREACH`** across all 493 types and 5,319 functions.
+- **0 new findings introduced** (16 removed, 0 added).
+- Generated `formal/confinement_overlay.cr` (self-contained, zero-dep, compiles away unless `-Dverify_confinement` is set):
+
+```bash
+# Regenerate overlay after manifest updates
+crystal-verifier gen-confinement-overlay -m formal/verifier.toml \
+  -o formal/confinement_overlay.cr \
+  --crystal-path "lib:$(crystal env CRYSTAL_PATH)"
+
+# Smoke-test under -Dverify_confinement (9 examples, 0 failures)
+CRYSTAL_PATH="lib:$(crystal env CRYSTAL_PATH)" crystal eval -Dverify_confinement \
+  'require "./spec/mqtt/outbound_packet_ids_spec"; require "./formal/confinement_overlay"; LavinMQ::MQTT::OutboundPacketIds.new.assert_confined!("smoke")'
+```
