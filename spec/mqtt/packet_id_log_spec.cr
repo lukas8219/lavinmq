@@ -299,4 +299,28 @@ describe LavinMQ::MQTT::PacketIdLog do
       File.exists?(path).should be_false
     end
   end
+
+  it "closes its mapped file if compaction fails during load" do
+    with_log_path do |path|
+      log = PacketIdLog.new(path, nil, nil)
+      log.publish_received(1u16)
+      log.close
+      File.open(path, "r+") do |f|
+        f.seek(0, IO::Seek::End)
+        f.write Bytes[PacketIdLog::State::PublishReceived.value, 0x34u8]
+      end
+      LavinMQ::FileSystem.fail_fsync_dir = true
+      begin
+        expect_raises(IO::Error) { PacketIdLog.new(path, nil, nil) }
+      ensure
+        LavinMQ::FileSystem.fail_fsync_dir = false
+      end
+      # No open fd should remain pointing at the log file.
+      leaked = Dir.children("/proc/self/fd").any? do |fd|
+        target = File.readlink("/proc/self/fd/#{fd}") rescue nil
+        target == path
+      end
+      leaked.should be_false
+    end
+  end
 end

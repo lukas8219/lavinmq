@@ -56,6 +56,34 @@ describe LavinMQ::MQTT::PermissionService do
     end
   end
 
+  it "uses an immutable reference type for Context and supports concurrent updates" do
+    c = ctx("alice", "dev1")
+    c.is_a?(Reference).should be_true
+    with_service do |service|
+      done = Channel(Nil).new(2)
+      spawn do
+        50.times do |i|
+          service.put(group("g#{i % 5}", ["alice"], [rule("a/#{i}", read: true, write: true)]))
+        end
+      ensure
+        done.send(nil)
+      end
+      spawn do
+        200.times do
+          service.size
+          service.values
+          service["g0"]?
+          service.each_value { |_| }
+          service.can_read?(c, "a/0")
+          service.can_write?(c, "a/1")
+        end
+      ensure
+        done.send(nil)
+      end
+      2.times { done.receive }
+    end
+  end
+
   it "saves the default group when it creates it" do
     with_data_dir do |data_dir|
       service = LavinMQ::MQTT::PermissionService.new("/", data_dir, nil)

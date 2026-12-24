@@ -40,8 +40,19 @@ module LavinMQ
       getter? internal = false
       getter? auto_delete
 
-      @max_length : Int64? = nil
-      @max_length_bytes : Int64? = nil
+      private class Limits
+        getter max_length : Int64?
+        getter max_length_bytes : Int64?
+
+        def initialize(@max_length : Int64? = nil, @max_length_bytes : Int64? = nil)
+        end
+      end
+
+      NO_LIMITS = Limits.new
+
+      @limits = Atomic(Limits).new(NO_LIMITS)
+      @pending_max_length : Int64? = nil
+      @pending_max_length_bytes : Int64? = nil
       # Change packet ids and stored messages together.
       # Release this lock before socket writes or waits for the persister.
       @msg_store_lock = Mutex.new(:reentrant)
@@ -56,7 +67,7 @@ module LavinMQ
       @client_lock = Mutex.new
       @permission_service : PermissionService
       @client_id : String
-      @permission_context : PermissionService::Context
+      @permission_context : Atomic(PermissionService::Context)
       @metadata_file : String
       @paused_file : String
       @replicator : Clustering::Replication::Replicator?
@@ -114,7 +125,7 @@ module LavinMQ
         @durable_mailbox = durable? ? ::Channel(UInt64).new(1) : nil
         @metadata_file = File.join(@data_dir, ".metadata")
         @paused_file = File.join(@data_dir, "paused")
-        @permission_context = PermissionService::Context.new(nil, @client_id)
+        @permission_context = Atomic(PermissionService::Context).new(PermissionService::Context.new(nil, @client_id))
         if @registered
           load_from_disk
         elsif durable?
@@ -131,19 +142,22 @@ module LavinMQ
         if File.exists?(@metadata_file)
           @replicator.try &.register_file(@metadata_file)
           username = @metadata_username = read_metadata_file
-          @permission_context = PermissionService::Context.new(username, @client_id) if @permission_context.username.nil?
+          ctx = @permission_context.get(:acquire)
+          @permission_context.compare_and_set(ctx, PermissionService::Context.new(username, @client_id)) if ctx.username.nil?
         end
         load_state
       end
 
       private def load_state : Nil
-        @msg_store = open_msg_store if segments_on_disk?
-        if durable?
-          log = @packet_id_log ||= PacketIdLog.new(File.join(@data_dir, "packet_ids.log"), @replicator, @vhost.persister)
-          log.awaiting_pubrel.each { |id| @awaiting_pubrel[id] = 0u32 }
+        @msg_store_lock.synchronize do
+          @msg_store = open_msg_store if segments_on_disk?
+          if durable?
+            log = @packet_id_log ||= PacketIdLog.new(File.join(@data_dir, "packet_ids.log"), @replicator, @vhost.persister)
+            log.awaiting_pubrel.each { |id| @awaiting_pubrel[id] = 0u32 }
+          end
+          restore_outbound_deliveries
+          ensure_deliver_loop unless message_count.zero?
         end
-        restore_outbound_deliveries
-        ensure_deliver_loop unless message_count.zero?
       rescue ex
         @log.error(exception: ex) { "Failed to load session, closing it" }
         close_unloaded
@@ -422,8 +436,8 @@ module LavinMQ
           pubrels.each { |id| client.queue_ack(Client::PendingAck::PacketType::PubRel, id) }
         end
         @has_client.set(!client.nil?)
-        if client && (username = client.user.name) != @permission_context.username
-          @permission_context = PermissionService::Context.new(username, @client_id)
+        if client && (username = client.user.name) != @permission_context.get(:acquire).username
+          @permission_context.set(PermissionService::Context.new(username, @client_id), :release)
         end
         persist_username if client
 
@@ -444,7 +458,7 @@ module LavinMQ
       # Offline delivery checks the last subscriber's permissions after a restart.
       private def persist_username : Nil
         return unless durable? && @msg_store
-        username = @permission_context.username || return
+        username = @permission_context.get(:acquire).username || return
         return if username == @metadata_username
         write_metadata_file(username)
         @metadata_username = username
@@ -519,8 +533,9 @@ module LavinMQ
       end
 
       def publish(msg : Message) : Bool
-        unless @permission_service.can_read?(@permission_context, msg.routing_key)
-          @log.debug { "Message refused: no topic permission rule allows user '#{@permission_context.username}' to read topic '#{msg.routing_key}'" }
+        ctx = @permission_context.get(:acquire)
+        unless @permission_service.can_read?(ctx, msg.routing_key)
+          @log.debug { "Message refused: no topic permission rule allows user '#{ctx.username}' to read topic '#{msg.routing_key}'" }
           return false
         end
         return true if msg.properties.delivery_mode == 0 && @client.nil?
@@ -731,13 +746,13 @@ module LavinMQ
         @log.debug { "Applying policy #{key}: #{value}" }
         case key
         when "max-length"
-          if @max_length.nil?
-            @max_length = value.as_i64
+          if @pending_max_length.nil?
+            @pending_max_length = value.as_i64
             return true
           end
         when "max-length-bytes"
-          if @max_length_bytes.nil?
-            @max_length_bytes = value.as_i64
+          if @pending_max_length_bytes.nil?
+            @pending_max_length_bytes = value.as_i64
             return true
           end
         end
@@ -952,19 +967,19 @@ module LavinMQ
       end
 
       private def drop_overflow : Nil
-        return unless (ml = @max_length) || (mlb = @max_length_bytes)
-        store = @msg_store || return
-        return if store.failed?
-        if ml = @max_length
-          @msg_store_lock.synchronize do
+        limits = @limits.get(:acquire)
+        return unless limits.max_length || limits.max_length_bytes
+        @msg_store_lock.synchronize do
+          return if closed?
+          store = @msg_store || return
+          return if store.failed?
+          if ml = limits.max_length
             while store.size > ml
               env = store.shift? || break
               drop_message(env)
             end
           end
-        end
-        if mlb = @max_length_bytes
-          @msg_store_lock.synchronize do
+          if mlb = limits.max_length_bytes
             while store.bytesize > mlb
               env = store.shift? || break
               drop_message(env)
@@ -977,8 +992,17 @@ module LavinMQ
       end
 
       private def clear_policy_arguments
-        @max_length = nil
-        @max_length_bytes = nil
+        @pending_max_length = nil
+        @pending_max_length_bytes = nil
+      end
+
+      private def commit_policy_arguments
+        limits = if @pending_max_length.nil? && @pending_max_length_bytes.nil?
+                   NO_LIMITS
+                 else
+                   Limits.new(@pending_max_length, @pending_max_length_bytes)
+                 end
+        @limits.set(limits, :release)
       end
 
       private def handle_arguments

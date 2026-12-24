@@ -64,13 +64,13 @@ module LavinMQ
 
       protected def subscribe(filter : BytesTokenIterator, session : T, qos : UInt8)
         unless current = filter.next
-          @leaf_filter = filter.to_s
+          @leaf_filter ||= filter.to_s
           @leafs[session] = qos
           return
         end
-        if current == HASH
+        if current == HASH && !filter.next?
           @wildcard_rest[session] = qos
-          @wildcard_rest_filter = filter.to_s
+          @wildcard_rest_filter ||= filter.to_s
           return
         end
         if current == PLUS
@@ -99,13 +99,18 @@ module LavinMQ
       protected def unsubscribe(filter : BytesTokenIterator, session : T)
         unless current = filter.next
           @leafs.delete session
+          @leaf_filter = nil if @leafs.empty?
           return
         end
-        if current == HASH
+        if current == HASH && !filter.next?
           @wildcard_rest.delete session
+          @wildcard_rest_filter = nil if @wildcard_rest.empty?
+          return
         end
         if (plus = @plus) && current == PLUS
           plus.unsubscribe filter, session
+          @plus = nil if plus.empty?
+          return
         end
         if sublevel = @sublevels[current]?
           sublevel.unsubscribe filter, session
@@ -146,7 +151,9 @@ module LavinMQ
         @non_wildcards.each_value &.clear
         @non_wildcards.clear
         @leafs.clear
+        @leaf_filter = nil
         @wildcard_rest.clear
+        @wildcard_rest_filter = nil
         @plus.try &.clear
         @plus = nil
         @sublevels.each_value &.clear

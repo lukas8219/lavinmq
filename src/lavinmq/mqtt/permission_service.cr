@@ -29,9 +29,14 @@ module LavinMQ
       # What a check knows about the connection. The username selects the
       # member rules, the client id feeds the {client_id} substitution. The
       # username is nil for a restored session no client has attached to yet.
-      record Context,
-        username : String?,
-        client_id : String
+      # Immutable reference type so swapping a session's context is atomic.
+      class Context
+        getter username : String?
+        getter client_id : String
+
+        def initialize(@username : String?, @client_id : String)
+        end
+      end
 
       # Keep both indexes behind one reference for concurrent readers.
       class Compiled

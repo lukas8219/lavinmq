@@ -217,6 +217,45 @@ describe LavinMQ::MQTT::SubscriptionTree do
       tree.each_entry("$x/y") { |session, _q, _f| matched << session }
       matched.sort.should eq ["hash", "plus"]
     end
+
+    it "does not let 'a/#/extra' overwrite or unsubscribe 'a/#'" do
+      tree = LavinMQ::MQTT::SubscriptionTree(String).new
+      tree.subscribe("a/#", "s1", 0u8)
+      tree.subscribe("a/#/extra", "s2", 0u8)
+      entries = [] of Tuple(String, String)
+      tree.each_entry("a/b") { |s, _qos, filter| entries << {s, filter} }
+      entries.should eq [{"s1", "a/#"}]
+      tree.size.should eq 2
+
+      tree.unsubscribe("a/#/extra", "s1")
+      after = [] of Tuple(String, String)
+      tree.each_entry("a/b") { |s, _qos, filter| after << {s, filter} }
+      after.should eq [{"s1", "a/#"}]
+      tree.size.should eq 2
+
+      tree.unsubscribe("a/#/extra", "s2")
+      tree.size.should eq 1
+      tree.unsubscribe("a/#", "s1")
+      tree.empty?.should be_true
+    end
+
+    it "does not let '#/a' or 'a/#/' conflate with '#' or 'a/#'" do
+      tree = LavinMQ::MQTT::SubscriptionTree(String).new
+      tree.subscribe("#", "root", 0u8)
+      tree.subscribe("#/a", "non_term_root", 0u8)
+      tree.subscribe("a/#", "parent", 0u8)
+      tree.subscribe("a/#/", "trailing_slash", 0u8)
+
+      entries = [] of Tuple(String, String)
+      tree.each_entry("a/b") { |s, _qos, filter| entries << {s, filter} }
+      entries.sort.should eq [{"parent", "a/#"}, {"root", "#"}]
+
+      tree.unsubscribe("#/a", "root")
+      tree.unsubscribe("a/#/", "parent")
+      after = [] of Tuple(String, String)
+      tree.each_entry("a/b") { |s, _qos, filter| after << {s, filter} }
+      after.sort.should eq [{"parent", "a/#"}, {"root", "#"}]
+    end
   end
 
   it "subscriptions is found" do

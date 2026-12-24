@@ -114,6 +114,77 @@ module MqttSpecs
         session.message_count.should eq 4
       end
     end
+
+    it "handles concurrent policy updates, publishes, and session close safely" do
+      with_server do |server|
+        session = persistent_session(server, "t")
+        defs1 = {"max-length" => JSON::Any.new(2_i64)} of String => JSON::Any
+        defs2 = {"max-length" => JSON::Any.new(5_i64), "max-length-bytes" => JSON::Any.new(100_000_i64)} of String => JSON::Any
+        policy1 = LavinMQ::Policy.new("ml", "/", Regex.new("^mqtt\\."), LavinMQ::Policy::Target::Queues, defs1, 10_i8)
+        policy2 = LavinMQ::Policy.new("ml", "/", Regex.new("^mqtt\\."), LavinMQ::Policy::Target::Queues, defs2, 10_i8)
+        done = Channel(Nil).new(3)
+
+        spawn do
+          100.times do |i|
+            session.apply_policy(i.even? ? policy1 : policy2, nil)
+          end
+        ensure
+          done.send(nil)
+        end
+
+        spawn do
+          100.times do
+            props = LavinMQ::AMQP::Properties.new(delivery_mode: 1u8)
+            msg = LavinMQ::Message.new(RoughTime.unix_ms, LavinMQ::MQTT::EXCHANGE, "t", props, 4u64, IO::Memory.new("data"))
+            session.publish(msg)
+          end
+        ensure
+          done.send(nil)
+        end
+
+        spawn do
+          100.times do
+            ctx = session.@permission_context.get(:acquire)
+            ctx.client_id.should eq "client_id"
+          end
+        ensure
+          done.send(nil)
+        end
+
+        3.times { done.receive }
+        session.close.should be_true
+        # Calling after_policy_applied after close must not touch a closed store.
+        session.after_policy_applied
+      end
+    end
+
+    it "publishes limits atomically via immutable Limits snapshots" do
+      with_server do |server|
+        session = persistent_session(server, "t")
+        session.@limits.get(:acquire).should be(LavinMQ::MQTT::Session::NO_LIMITS)
+
+        defs1 = {"max-length" => JSON::Any.new(2_i64)} of String => JSON::Any
+        policy1 = LavinMQ::Policy.new("ml", "/", Regex.new("^mqtt\\."), LavinMQ::Policy::Target::Queues, defs1, 10_i8)
+        session.apply_policy(policy1, nil)
+        first = session.@limits.get(:acquire)
+        first.max_length.should eq 2_i64
+        first.max_length_bytes.should be_nil
+
+        defs2 = {"max-length" => JSON::Any.new(5_i64), "max-length-bytes" => JSON::Any.new(4096_i64)} of String => JSON::Any
+        policy2 = LavinMQ::Policy.new("ml", "/", Regex.new("^mqtt\\."), LavinMQ::Policy::Target::Queues, defs2, 10_i8)
+        session.apply_policy(policy2, nil)
+        second = session.@limits.get(:acquire)
+        second.should_not be(first)
+        second.max_length.should eq 5_i64
+        second.max_length_bytes.should eq 4096_i64
+        # Previous snapshot remains unchanged for any concurrent reader.
+        first.max_length.should eq 2_i64
+        first.max_length_bytes.should be_nil
+
+        session.clear_policy
+        session.@limits.get(:acquire).should be(LavinMQ::MQTT::Session::NO_LIMITS)
+      end
+    end
   end
 
   # Create a persistent (clean_session: false) session subscribed to `topic` at

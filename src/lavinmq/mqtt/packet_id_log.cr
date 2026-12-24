@@ -225,6 +225,10 @@ module LavinMQ
           # Remove the torn tail so a later append cannot expose stale records.
           compact
         end
+      rescue ex
+        @mfile.try &.close(truncate_to_size: false)
+        @mfile = nil
+        raise ex
       end
 
       # Check before mapping so an unknown version stays intact.
